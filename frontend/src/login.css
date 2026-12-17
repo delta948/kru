@@ -1,0 +1,370 @@
+@import url('https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&display=swap');
+
+body:has(.kru-login) { min-width: 0; }
+.kru-login {
+  display: grid;
+  grid-template-columns: 55% 45%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color-scheme: dark;
+  background: #090f0e;
+  color: #f4faf7;
+  font-family: Manrope, Inter, system-ui, sans-serif;
+}
+/* The intro exists only after the session check confirms a guest. */
+.kru-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #093e32, #041c17 48%, #080e0d);
+  animation: kru-reveal 1.8s ease-in-out forwards;
+}
+.kru-intro img {
+  grid-area: 1 / 1;
+  width: min(54vw, 33vh, 280px);
+  height: auto;
+  animation: kru-emerge 1.8s cubic-bezier(.2,.7,.2,1) forwards;
+}
+.kru-intro::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: min(95vw, 66vh, 560px);
+  aspect-ratio: 1;
+  background: radial-gradient(closest-side, #69dfb746, transparent);
+  animation: kru-halo 1.8s ease-out;
+}
+.kru-intro::after {
+  content: '';
+  grid-area: 1 / 1;
+  margin-top: min(60vw, 38vh, 330px);
+  width: 104px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #80e5c0, transparent);
+  animation: kru-line 1.45s ease-in-out both;
+}
+@keyframes kru-reveal {
+  0%, 68% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@keyframes kru-emerge {
+  0% { opacity: 0; transform: scale(.86); }
+  38%, 68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+@keyframes kru-line {
+  from { transform: scaleX(0); }
+  75% { transform: scaleX(1); }
+  to { opacity: 0; }
+}
+@keyframes kru-halo {
+  from { opacity: 0; transform: scale(.65); }
+  65% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.15); }
+}
+.kru-intro ~ .kru-brand > * {
+  animation: kru-enter .65s 1.25s ease-out backwards;
+}
+.kru-intro ~ .kru-panel form { animation: kru-ready 1.35s step-end, kru-enter .65s 1.35s ease-out backwards; }
+@keyframes kru-ready { from { visibility: hidden; } }
+
+.kru-brand {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 4%;
+  background: #022c22;
+  text-align: center;
+  color: white;
+}
+.kru-brand::before {
+  content: '';
+  position: absolute;
+  inset: -14%;
+  z-index: -2;
+  background: radial-gradient(ellipse at 14% 8%, #10543f, transparent 56%),
+    linear-gradient(125deg, transparent 27%, #69dfb70d 41%, transparent 52%),
+    radial-gradient(ellipse at 78% 71%, #093e32, transparent 49%), #031610;
+  animation: kru-shift 22s ease-in-out infinite alternate;
+}
+.kru-brand::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 42% 62% at 42% 34%, #69dfb71a, transparent 78%),
+    linear-gradient(124deg, transparent 29%, #80e5c015 43%, transparent 54%),
+    linear-gradient(120deg, transparent 48%, #69dfb70c 61%, transparent 72%);
+  animation: kru-light 14s ease-in-out infinite alternate;
+}
+.kru-seal {
+  position: relative;
+  isolation: isolate;
+  width: min(47vw, 61vh, 640px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.kru-seal::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -10%;
+  background: radial-gradient(closest-side, #80e5c054, #69dfb72b 46%, transparent 96%);
+  animation: kru-breathe 5s ease-in-out infinite alternate;
+}
+.kru-hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: #69dfb7;
+  z-index: 0;
+  pointer-events: none;
+}
+.kru-orbit, .kru-pulse { transform-origin: 0 0; }
+.kru-orbit-0 { animation: kru-spin 80s linear infinite; }
+.kru-orbit-1 { animation: kru-spin 56s linear -9s infinite reverse; }
+.kru-orbit-2 { animation: kru-spin 42s linear -14s infinite; }
+.kru-pulse {
+  stroke: #baffea;
+  filter: drop-shadow(0 0 4px #69dfb7);
+  animation: kru-spin 8s linear infinite;
+}
+.kru-orbit-1 .kru-pulse { animation-direction: reverse; animation-delay: -2s; }
+.kru-orbit-2 .kru-pulse { animation-delay: -4s; }
+.kru-spark { animation: kru-rise ease-in-out infinite; }
+@keyframes kru-rise {
+  from { opacity: 0; transform: translateY(28px); }
+  50% { opacity: .95; }
+  to { opacity: 0; transform: translateY(-36px); }
+}
+.kru-seal img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 56%;
+  height: auto;
+  animation: kru-float 5s ease-in-out infinite;
+}
+@keyframes kru-light {
+  from { transform: translate(-8%, -3%); opacity: .55; }
+  to { transform: translate(8%, 4%); opacity: 1; }
+}
+@keyframes kru-breathe {
+  from { opacity: .7; transform: scale(.93); }
+  to { opacity: 1; transform: scale(1.07); }
+}
+@keyframes kru-float {
+  0%, 100% { transform: translateY(6px); }
+  50% { transform: translateY(-6px); }
+}
+.kru-brand h1, .kru-brand p {
+  font-family: 'Golos Text', Manrope, system-ui, sans-serif;
+}
+.kru-brand h1 {
+  margin: 22px 0 0;
+  font-size: clamp(22px, 2.1vw, 40px);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: .105em;
+  text-transform: uppercase;
+}
+.kru-brand h1::after {
+  content: '';
+  display: block;
+  width: 84px;
+  height: 1px;
+  margin: 15px auto 12px;
+  background: linear-gradient(90deg, transparent, #d4af37 25% 75%, transparent);
+}
+.kru-brand p {
+  margin: 0;
+  font-size: clamp(13px, 1vw, 16px);
+  line-height: 1.4;
+  letter-spacing: .025em;
+  color: #acc9bd;
+}
+.kru-panel {
+  display: grid;
+  place-items: center;
+  padding: 38px 6%;
+  background: radial-gradient(ellipse at 5% 14%, #163b30, transparent 57%),
+    radial-gradient(ellipse at 90% 88%, #102921, transparent 48%), #080e0d;
+  border-inline-start: 1px solid #ffffff0d;
+}
+.kru-panel form {
+  width: min(100%, 484px);
+  min-width: 0;
+  padding: clamp(26px, 2.8vw, 44px);
+  position: relative;
+  isolation: isolate;
+  border: 1px solid #c5ffec24;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff0c, #ffffff02), #0a1512b8;
+  backdrop-filter: blur(24px) saturate(125%);
+  box-shadow: inset 0 1px #ffffff0c, 0 28px 64px #0005, 0 6px 16px #0002;
+}
+@property --kru-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.kru-panel form::before, .kru-panel form::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: -1;
+}
+.kru-panel form::before {
+  inset: -1px;
+  padding: 1px;
+  background: conic-gradient(from var(--kru-angle), transparent 65%, #69dfb73d 85%, #9aefd0da 96%, transparent);
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  animation: kru-edge 12s linear infinite;
+}
+@keyframes kru-edge { to { --kru-angle: 360deg; } }
+.kru-panel form::after {
+  inset: 0;
+  background: radial-gradient(260px circle at var(--light-x, 50%) var(--light-y, 0%), #80e5c01a, transparent);
+  opacity: 0;
+  transition: opacity .35s;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .kru-panel form:hover::after { opacity: 1; }
+}
+.kru-intro ~ .kru-panel form > :is(h2, p, label, .kru-input, .kru-submit) {
+  animation: kru-enter .46s ease-out backwards;
+  animation-delay: var(--kru-step, 1.52s);
+}
+.kru-panel label, .kru-input { --kru-step: 1.65s; }
+.kru-panel label[for="login-password"], .kru-panel label[for="login-password"] + .kru-input { --kru-step: 1.76s; }
+.kru-submit { --kru-step: 1.87s; }
+.kru-mark {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #21493c, #102921);
+  box-shadow: inset 0 1px #ffffff14, 0 6px 18px #0002;
+  border: 1px solid #265043;
+  color: #69dfb7;
+  margin-bottom: 24px;
+}
+.kru-panel h2 { margin: 0; font-size: clamp(29px, 2.45vw, 38px); line-height: 1.18; letter-spacing: -.03em; font-weight: 700; }
+.kru-panel p { margin: 10px 0 30px; color: #acc0b9; text-wrap: pretty; font-size: 15px; line-height: 1.55; }
+.kru-panel label { display: block; margin: 22px 0 9px; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+.kru-input {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding-left: 17px;
+  background: #08120f99;
+  box-shadow: inset 0 2px 5px #0002;
+  border: 1px solid #33443e;
+  border-radius: 9px;
+  color: #96aaa2;
+  transition: border-color .2s, box-shadow .2s, color .2s;
+}
+.kru-input:hover { border-color: #577066; }
+.kru-input:focus-within { border-color: #69dfb7; color: #69dfb7; box-shadow: 0 0 0 4px #69dfb716; }
+.kru-input > svg { transition: transform .22s, filter .22s; }
+.kru-input:focus-within > svg { transform: translateY(-1px) scale(1.06); filter: drop-shadow(0 0 5px #69dfb775); }
+.kru-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 13px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 16px;
+  color: #f4faf7;
+  border-radius: inherit;
+}
+.kru-input input::placeholder { color: #879b93; font-size: 15px; }
+.kru-panel button { border: none; transition: background .2s, transform .2s, box-shadow .2s; }
+.kru-panel button:focus-visible { outline: 3px solid #69dfb7; outline-offset: 3px; }
+.kru-input button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: 5px; border-radius: 10px; color: inherit; background: transparent; }
+.kru-input button:hover { background: #ffffff0d; color: #80e5c0; }
+.kru-panel svg:not(.kru-mark svg) { width: 20px; height: 20px; flex: none; stroke-width: 1.8; }
+.kru-submit, .kru-status, .kru-error { display: flex; align-items: center; gap: 10px; }
+.kru-submit {
+  margin-top: 32px;
+  justify-content: center;
+  width: 100%;
+  height: 56px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 9px;
+  background: linear-gradient(115deg, #9aefd0, #69dfb7 55%, #9aefd0);
+  background-size: 200% 100%;
+  color: #04291d;
+  font-weight: 700;
+  box-shadow: inset 0 1px #ffffff70, 0 5px 18px #69dfb715;
+}
+.kru-submit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 32%, #ffffff73, transparent 68%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+.kru-submit:enabled:is(:hover, :focus-visible)::after { animation: kru-sheen .82s ease-out; }
+.kru-submit:disabled::after { animation: kru-sheen 1.4s ease-in-out infinite; }
+@keyframes kru-sheen { to { transform: translateX(100%); } }
+.kru-progress { display: inline-flex; align-items: center; gap: 10px; }
+.kru-submit:enabled:hover { background-position: 100% 0; transform: translateY(-2px); box-shadow: 0 8px 24px #69dfb728; }
+.kru-submit:enabled:active { transform: scale(.985); }
+.kru-submit:disabled { cursor: wait; opacity: .82; }
+.kru-status { color: #80e5c0; }
+.kru-panel .lucide-loader-circle { animation: kru-spin 1s linear infinite; }
+.kru-error { background: #351d20; border: 1px solid #79393b; color: #ffb9b9; border-radius: 12px; padding: 14px; font-size: 14px; overflow-wrap: anywhere; }
+.kru-submit .lucide-arrow-right { transition: transform .32s cubic-bezier(.2,.8,.25,1); }
+.kru-submit:hover .lucide-arrow-right { transform: translateX(5px); }
+@keyframes kru-spin { to { transform: rotate(360deg); } }
+@keyframes kru-shift { from { transform: translate(-6%, -4%); } to { transform: translate(7%, 5%); } }
+@keyframes kru-enter { from { opacity: 0; transform: translateY(14px); } }
+
+@media (max-width: 850px) {
+  .kru-login { grid-template-columns: 100%; grid-template-rows: auto 1fr; }
+  .kru-brand { padding: 28px 16px; }
+  .kru-seal { width: min(66vw, 28svh, 320px); }
+  .kru-brand h1 { font-size: clamp(17px, 5vw, 26px); margin-top: 16px; }
+  .kru-brand h1::after { margin: 10px auto 8px; width: 64px; }
+  .kru-brand p { font-size: clamp(12px, 3vw, 14px); letter-spacing: .01em; }
+  .kru-panel { padding: 20px 4%; }
+  .kru-panel form { padding: clamp(16px, 5vw, 30px); border-radius: 15px; }
+  .kru-mark { display: none; }
+  .kru-panel h2 { font-size: 28px; }
+  .kru-panel p { font-size: 14px; margin: 6px 0 22px; }
+  .kru-panel label { margin-top: 16px; }
+  .kru-input, .kru-submit { height: 52px; }
+  .kru-submit { margin-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kru-intro { display: none; }
+  .kru-login *, .kru-login *::after, .kru-login *::before { animation: none !important; transition: none !important; }
+  .kru-input:focus-within > svg, .kru-submit:enabled:active, .kru-submit:enabled:hover, .kru-submit:hover .lucide-arrow-right { transform: none; }
+}
+@media (max-width: 850px) and (max-height: 720px) {
+  .kru-brand { padding-block: 16px; }
+  .kru-seal { width: min(62vw, 19svh); }
+  .kru-panel { padding-block: 10px; }
+  .kru-panel form { padding-block: 12px; }
+  .kru-panel p { margin-bottom: 12px; }
+  .kru-panel label { margin-top: 10px; }
+  .kru-submit { margin-top: 16px; }
+}
