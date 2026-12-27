@@ -53,7 +53,7 @@ LANGUAGE_CODE = "ru-ru"
 TIME_ZONE = "Asia/Bishkek"
 USE_I18N = True
 USE_TZ = True
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -70,3 +70,13 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 
+
+PREVIEW_HOST = os.environ.get("PREVIEW_HOST", "")
+STATIC_ROOT = BASE_DIR / "staticfiles"
+if os.environ.get("KRU_DATA_DIR"):
+    DATA_DIR = Path(os.environ["KRU_DATA_DIR"])
+    DATABASES["default"]["NAME"] = DATA_DIR / "db.sqlite3"
+    MEDIA_ROOT = DATA_DIR / "media"
+if os.environ.get("KRU_HTTPS") == "1":
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True

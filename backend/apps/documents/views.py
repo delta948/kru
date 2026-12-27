@@ -1,25 +1,139 @@
-import posixpath
-import re
-import zipfile
-from xml.etree import ElementTree as ET
+from .preview_client import attachment_preview
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import status
+from django.db import connection
 from django.db.models import Q
+from django.http import FileResponse, Http404, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+from pathlib import PurePosixPath
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from config.accounts import DocumentAccess
 from .models import DocumentNode
-from .serializers import DocumentNodeSerializer
+from .serializers import DocumentNodeSerializer, LegacyDocumentNodeSerializer
+from django.utils.functional import cached_property
+from django.utils.decorators import method_decorator
+from .public_access import public_document_queryset, public_attachment_type, reachable_folders
 
 
+def supports_public_attachments():
+    # Installations on migration 0008 have no attachment publication flag.
+    with connection.cursor() as cursor:
+        columns = connection.introspection.get_table_description(cursor, DocumentNode._meta.db_table)
+    return any(column.name == "is_attachment_public" for column in columns)
+
+
+@never_cache
+@require_GET
+def public_documents(request):
+    tree = request.GET.get("tree") != "0"
+    fields = ("id", "title", "content", "document_number", "document_date", "has_expiry", "expiry_date")
+    folders = reachable_folders()
+    roots = []
+    branches = {}
+
+    def children_of(parent_id):
+        return roots if parent_id is None else branches[parent_id]["children"]
+
+    def tree_fields(node):
+        return {"parent_id": node.parent_id, "type": node.kind, "kind": node.kind, "children": []}
+
+    if tree:
+        for folder in folders.values():
+            branches[folder.pk] = {"id": folder.pk, "title": folder.title, **tree_fields(folder)}
+
+    attachments_enabled = supports_public_attachments()
+    selected = (*fields, "parent", "kind")
+    if attachments_enabled:
+        selected += ("attachment", "is_attachment_public")
+    for node in public_document_queryset(folders).only(*selected):
+        data = {field: getattr(node, field) for field in fields}
+        if (attachments_enabled and node.is_attachment_public
+                and node.attachment and public_attachment_type(node.attachment)):
+            data["attachment"] = reverse("public-document-attachment", kwargs={
+                "pk": node.pk, "filename": PurePosixPath(node.attachment.name).name,
+            })
+        if not tree:
+            roots.append(data)
+            continue
+
+        data.update(tree_fields(node))
+        children_of(node.parent_id).append(data)
+
+    if tree:
+        for pk, branch in branches.items():
+            children_of(folders[pk].parent_id).append(branch)
+
+        # Match DocumentNode.Meta.ordering for mixed folder/document siblings.
+        def sort_key(item):
+            return item["title"], item["id"]
+
+        roots.sort(key=sort_key)
+        for branch in branches.values():
+            branch["children"].sort(key=sort_key)
+    return JsonResponse(roots, safe=False)
+
+
+def get_public_attachment(pk):
+    if not supports_public_attachments():
+        raise Http404
+    node = get_object_or_404(public_document_queryset(), pk=pk, is_attachment_public=True)
+    if not node.attachment or not public_attachment_type(node.attachment):
+        raise Http404
+    return node
+
+
+@never_cache
+@xframe_options_sameorigin
+@require_GET
+def public_document_attachment(request, pk, filename):
+    node = get_public_attachment(pk)
+    if filename != PurePosixPath(node.attachment.name).name:
+        raise Http404
+    try:
+        stream = node.attachment.open("rb")
+    except (OSError, ValueError):
+        raise Http404
+    content_type = public_attachment_type(node.attachment)
+    response = FileResponse(
+        stream, content_type=content_type, filename=filename,
+        as_attachment=filename.lower().endswith((".docx", ".xlsx")),
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    if content_type != "application/pdf":
+        response["Content-Security-Policy"] = "sandbox"
+    return response
+
+
+@never_cache
+@require_GET
+def public_document_attachment_preview(request, pk):
+    node = get_public_attachment(pk)
+    data, code = attachment_preview(node.attachment)
+    return JsonResponse(data, status=code)
+
+
+@method_decorator(never_cache, name="dispatch")
 class DocumentNodeViewSet(viewsets.ModelViewSet):
     queryset = DocumentNode.objects.select_related("parent").all()
     serializer_class = DocumentNodeSerializer
     permission_classes = [DocumentAccess]
 
+    @cached_property
+    def document_serializer(self):
+        return DocumentNodeSerializer if supports_public_attachments() else LegacyDocumentNodeSerializer
+
+    def get_serializer_class(self):
+        return self.document_serializer
+
     def get_queryset(self):
-        DocumentNode.archive_expired()
-        queryset = DocumentNode.objects.select_related("parent").all()
+        model = self.document_serializer.Meta.model
+        model.archive_expired()
+        queryset = model.objects.select_related("parent").all()
         if self.action in {"tree", "list"}:
             return queryset.filter(is_archived=False)
         if self.action == "archive_tree":
@@ -47,10 +161,10 @@ class DocumentNodeViewSet(viewsets.ModelViewSet):
         parent = None
         if parent_id not in (None, ""):
             try:
-                parent = DocumentNode.objects.get(pk=parent_id, kind=DocumentNode.Kind.FOLDER, is_archived=False)
+                parent = type(node).objects.get(pk=parent_id, kind=DocumentNode.Kind.FOLDER, is_archived=False)
             except (DocumentNode.DoesNotExist, ValueError, TypeError):
                 return Response({"parent": "Выбранная действующая папка не найдена."}, status=status.HTTP_400_BAD_REQUEST)
-        restored = DocumentNode.restore_from_archive(node, parent)
+        restored = type(node).restore_from_archive(node, parent)
         serializer = self.get_serializer(restored, context={"request": request})
         return Response(serializer.data)
 
@@ -59,58 +173,5 @@ class DocumentNodeViewSet(viewsets.ModelViewSet):
         node = self.get_object()
         if not node.attachment:
             return Response({"detail": "У документа нет вложения."}, status=404)
-        suffix = node.attachment.name.rsplit(".", 1)[-1].lower()
-        try:
-            if suffix == "docx":
-                ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-                with zipfile.ZipFile(node.attachment.path) as archive:
-                    body = ET.fromstring(archive.read("word/document.xml")).find("w:body", ns)
-                    paragraphs, tables = [], []
-                    for item in body:
-                        if item.tag.endswith("}p"):
-                            text = "".join(part.text or "" for part in item.findall(".//w:t", ns))
-                            if text.strip(): paragraphs.append(text)
-                        elif item.tag.endswith("}tbl"):
-                            rows = []
-                            for row in item.findall("w:tr", ns):
-                                rows.append(["".join(part.text or "" for part in cell.findall(".//w:t", ns)) for cell in row.findall("w:tc", ns)])
-                            tables.append(rows)
-                return Response({"format": "word", "paragraphs": paragraphs, "tables": tables})
-            if suffix == "xlsx":
-                main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-                rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-                package_rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
-                with zipfile.ZipFile(node.attachment.path) as archive:
-                    names = set(archive.namelist())
-                    shared = []
-                    if "xl/sharedStrings.xml" in names:
-                        root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
-                        shared = ["".join(part.text or "" for part in entry.iter(f"{{{main_ns}}}t")) for entry in root]
-                    workbook = ET.fromstring(archive.read("xl/workbook.xml"))
-                    rels = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
-                    targets = {rel.attrib["Id"]: rel.attrib["Target"] for rel in rels.findall(f"{{{package_rel_ns}}}Relationship")}
-                    sheets = []
-                    for sheet in workbook.findall(f".//{{{main_ns}}}sheet"):
-                        target = targets.get(sheet.attrib.get(f"{{{rel_ns}}}id"), "")
-                        path = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
-                        root = ET.fromstring(archive.read(path))
-                        rows = []
-                        for row in root.findall(f".//{{{main_ns}}}sheetData/{{{main_ns}}}row"):
-                            values = []
-                            for cell in row.findall(f"{{{main_ns}}}c"):
-                                letters = re.match(r"[A-Z]+", cell.attrib.get("r", "A"))
-                                col = 0
-                                for char in letters.group(0) if letters else "A": col = col * 26 + ord(char) - 64
-                                while len(values) < col: values.append("")
-                                value = cell.find(f"{{{main_ns}}}v")
-                                text = "" if value is None else value.text or ""
-                                if cell.attrib.get("t") == "s" and text: text = shared[int(text)]
-                                elif cell.attrib.get("t") == "inlineStr": text = "".join(part.text or "" for part in cell.iter(f"{{{main_ns}}}t"))
-                                values[col - 1] = text
-                            rows.append(values)
-                        sheets.append({"name": sheet.attrib.get("name", "Лист"), "rows": rows})
-                return Response({"format": "excel", "sheets": sheets})
-        except Exception as exc:
-            return Response({"detail": f"Не удалось прочитать вложение: {exc}"}, status=400)
-        return Response({"detail": "Предпросмотр поддерживает Word .docx и Excel .xlsx."}, status=415)
-
+        data, code = attachment_preview(node.attachment)
+        return Response(data, status=code)

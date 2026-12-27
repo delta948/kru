@@ -1,6 +1,58 @@
 <!doctype html>
 <html lang="ru">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="theme-color" content="#f5f6f8" /><title>Книга руководящих документов</title></head>
-  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#041e19" />
+    <title>Книга руководящих документов</title>
+    <link rel="preload" href="/gps-emblem-transparent.png" as="image" />
+    <link rel="stylesheet" href="/src/intro.css" />
+  </head>
+  <body>
+    <div id="kru-intro" role="status" aria-label="Загрузка каталога">
+      <div class="kru-dust" aria-hidden="true"></div>
+      <div class="kru-stage" aria-hidden="true">
+        <div class="kru-dial">
+          <svg viewBox="-200 -200 400 400" fill="none" stroke="currentColor">
+            <defs>
+              <path id="kru-notch" d="M-6 -180 0 -174 6 -180 M0 -189v7 M-3 -186h6" />
+              <g id="kru-sector">
+                <path d="M-54 -148 A158 158 0 0 1 54 -148" stroke-width="2"/>
+                <path d="M-30 -154 A157 157 0 0 1 30 -154" stroke-width="5" stroke-dasharray="1 3"/>
+                <circle cy="-165" r="2" fill="currentColor"/>
+              </g>
+            </defs>
+            <circle r="183" opacity=".24"/>
+            <circle r="142" opacity=".28"/>
+            <g stroke="#f7d790">
+              <use href="#kru-notch"/><use href="#kru-notch" transform="rotate(90)"/>
+              <use href="#kru-notch" transform="rotate(180)"/><use href="#kru-notch" transform="rotate(270)"/>
+            </g>
+            <g class="kru-outer">
+              <circle r="174" pathLength="360" stroke-dasharray=".33 1.67" stroke-width="5" opacity=".58"/>
+              <circle r="174" pathLength="360" stroke-dasharray=".5 14.5" stroke-width="11" stroke="#ffe1a1"/>
+              <circle r="183" pathLength="360" stroke-dasharray="29 3 2 56" stroke-width="2"/>
+            </g>
+            <g class="kru-middle" color="#e9be72">
+              <circle r="158" opacity=".35"/>
+              <use href="#kru-sector"/><use href="#kru-sector" transform="rotate(90)"/>
+              <use href="#kru-sector" transform="rotate(180)"/><use href="#kru-sector" transform="rotate(270)"/>
+              <circle r="151" pathLength="360" stroke-dasharray="2 3 2 3 25 55" stroke-dashoffset="-27"/>
+            </g>
+            <g class="kru-inner">
+              <circle r="136" pathLength="360" stroke-dasharray="46 3 4 3 1 33" stroke-width="2.5"/>
+              <circle r="130" pathLength="360" stroke-dasharray=".5 2.5" stroke-width="3" opacity=".65"/>
+              <circle r="123" opacity=".3"/>
+            </g>
+          </svg>
+          <img src="/gps-emblem-transparent.png" alt="" fetchpriority="high" />
+          <div class="kru-scan"></div>
+        </div>
+        <div class="kru-intro-word">КРУ</div>
+        <div class="kru-track"><div></div></div>
+      </div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
-

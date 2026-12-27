@@ -1,3 +1,4 @@
+import { translate } from './i18n'
 import type { DocNode, NodeInput } from './types'
 
 const API = '/api'
@@ -22,7 +23,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    const message = body ? Object.values(body).flat().join(' ') : `Ошибка сервера (${response.status})`
+    const message = body ? Object.values(body).flat().join(' ') : `${translate('Ошибка сервера')} (${response.status})`
     throw new Error(String(message))
   }
   if (response.status === 204) return undefined as T
@@ -48,7 +49,42 @@ export const auth = {
     }),
 }
 
+type PublicDocument = Pick<DocNode, 'id' | 'title' | 'content' | 'document_number' | 'document_date' | 'has_expiry' | 'expiry_date'> & { attachment?: string | null }
+
+type PublicNode = { parent_id: number | null } & (
+  | (PublicDocument & { type: 'document'; children: [] })
+  | { id: number; title: string; type: 'folder'; children: PublicNode[] }
+)
+
+function guestNode(node: PublicNode, parent: number | null): DocNode {
+  if (node.parent_id !== parent || !Array.isArray(node.children) ||
+      (node.type !== 'folder' && node.type !== 'document')) {
+    throw new Error(translate('Ошибка загрузки каталога'))
+  }
+  const common = {
+    id: node.id, title: node.title, parent, description: '', is_public: true,
+    is_archived: false, archived_at: null, created_at: '', updated_at: '',
+  }
+  if (node.type === 'folder') {
+    return {
+      ...common, kind: node.type,
+      content: '', document_number: '', document_date: null, has_expiry: false, expiry_date: null,
+      attachment: null, is_attachment_public: false,
+      children: node.children.map(child => guestNode(child, node.id)),
+    }
+  }
+  return {
+    ...common, kind: node.type, children: [], attachment: node.attachment ?? null,
+    content: node.content, document_number: node.document_number, document_date: node.document_date,
+    has_expiry: node.has_expiry, expiry_date: node.expiry_date, is_attachment_public: Boolean(node.attachment),
+  }
+}
+
 export const api = {
+  async publicDocuments(): Promise<DocNode[]> {
+    const roots = await request<PublicNode[]>('/public-documents/', { cache: 'no-store' })
+    return roots.map(node => guestNode(node, null))
+  },
   tree: () => request<DocNode[]>('/nodes/tree/'),
   archiveTree: () => request<DocNode[]>('/nodes/archive-tree/'),
   create: (input: NodeInput | FormData) => request<DocNode>('/nodes/', { method: 'POST', body: input instanceof FormData ? input : JSON.stringify(input) }),
@@ -56,7 +92,7 @@ export const api = {
   remove: (id: number) => request<void>(`/nodes/${id}/`, { method: 'DELETE' }),
   restore: (id: number, parent: number | null) => request<DocNode>(`/nodes/${id}/restore/`, { method: 'POST', body: JSON.stringify({ parent }) }),
   export: (id: number, format: 'word' | 'excel') => fetch(`${API}/nodes/${id}/export/${format}/`),
-  attachmentPreview: (id: number) => request<AttachmentPreview>(`/nodes/${id}/attachment-preview/`),
+  attachmentPreview: (id: number, guest = false) => request<AttachmentPreview>(`/${guest ? "public-documents" : "nodes"}/${id}/attachment-preview/`),
 }
 
 export type AttachmentPreview =

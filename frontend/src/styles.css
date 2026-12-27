@@ -180,7 +180,15 @@
 .app-shell .tree-row.selected .tree-main, .app-shell :is(.node-icon.folder,.child-icon.folder,.detail-title .eyebrow,.search-count,.add-child) { color: var(--mint); }
 .app-shell :is(.node-icon.document,.tree-open,.child-icon.document,.search button) { color: #a4c6ba; }
 .app-shell .tree-open svg.expanded { transform: rotate(90deg); }
-.app-shell .tree-children { animation: desk-branch .28s ease-out; }
+.app-shell .tree-branch { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .24s ease, visibility 0s; }
+.app-shell .tree-branch[aria-hidden="true"] { grid-template-rows: 0fr; visibility: hidden; pointer-events: none; transition-delay: 0s, .24s; }
+.app-shell .tree-children { min-height: 0; overflow: hidden; }
+.app-shell .tree-open svg { transition: transform .24s ease; }
+.app-shell :is(.tree-row,.child-row,.detail-icon,.folder-summary) .lucide-folder { color: #e7b954; }
+.app-shell :is(.tree-row,.child-row,.detail-icon) .lucide-file-text { color: var(--mint); }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .tree-branch, .app-shell .tree-open svg { transition: none; }
+}
 .app-shell .tree-scroll, .app-shell .detail-body, .app-shell .welcome, .app-shell .children-section { animation: desk-enter .32s ease-out; }
 .app-shell .detail-title { animation: desk-branch .3s ease-out; }
 .app-shell :is(.detail-icon,.folder-summary,.welcome-hint,.children-heading span) { background: #19392f; color: var(--mint); border-color: var(--line); }

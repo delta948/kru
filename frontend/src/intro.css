@@ -1,0 +1,121 @@
+#kru-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 45%, #105b47 0, #07382f 29%, #041e19 59%, #010d0c 100%);
+  color: #7bf9ce;
+  --intro-hold: 2500ms;
+  --intro-fade: 500ms;
+  animation: kru-exit var(--intro-fade) ease-in-out var(--intro-hold) forwards;
+}
+#kru-intro::before, #kru-intro::after, .kru-dust, .kru-dust::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#kru-intro::before {
+  background: linear-gradient(#9fffd30a 1px,transparent 1px),
+              linear-gradient(90deg,#9fffd30a 1px,transparent 1px);
+  background-size: 46px 46px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse,black,transparent 73%);
+}
+.kru-dust, .kru-dust::after {
+  inset: -12% -6%;
+  background-image: radial-gradient(circle,#fcda93 0 .8px,transparent 1.6px),
+                    radial-gradient(circle,#8cf7ce 0 .65px,transparent 1.4px),
+                    radial-gradient(circle,#fbd987 0 .4px,transparent 1.2px);
+  background-size: 249px 189px, 177px 231px, 137px 147px;
+  background-position: 5px 40px,70px 15px,28px 64px;
+  opacity: .62;
+  animation: kru-drift 6s linear infinite alternate;
+}
+.kru-dust::after { transform-origin: center; rotate: 27deg; animation-duration: 3.6s; }
+.kru-stage {
+  width: min(74vw, 55vh, 450px);
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 3vh, 32px);
+  animation: kru-arrive .55s ease-out both;
+}
+.kru-dial {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, #031f1c 12%, #06332b 41%, #36ecaf15 49%, transparent 70%);
+}
+.kru-dial svg { width: 100%; height: 100%; position: absolute; inset: 0; }
+.kru-outer, .kru-middle, .kru-inner { transform-box: fill-box; transform-origin: center; animation: kru-turn 26s linear infinite; }
+.kru-middle { animation-duration: 13s; animation-direction: reverse; }
+.kru-inner { animation-duration: 8s; }
+.kru-dial img {
+  width: 46%;
+  height: 54%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 12px #001910bd) drop-shadow(0 0 14px #e6bf6133);
+  animation: kru-emblem-hover 2.9s ease-in-out infinite;
+}
+.kru-scan { position: absolute; inset: 16%; border-radius: 50%; overflow: hidden; }
+.kru-scan::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 76%;
+  background: linear-gradient(transparent, #6affa828 88%, #c6ffdf9c 98%, #fff);
+  mask-image: linear-gradient(90deg, transparent, black 32%, black 68%, transparent);
+  animation: kru-sweep 1.8s ease-in-out infinite;
+}
+.kru-intro-word {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  font: 500 clamp(17px, 3.2vh, 26px)/1.2 Georgia, serif;
+  letter-spacing: .52em;
+  color: #ffdfa0;
+  text-shadow: 0 0 15px #ffc87866;
+}
+.kru-intro-word::before,.kru-intro-word::after {
+  content: "";
+  width: 2.5em;
+  height: 1px;
+  background: linear-gradient(90deg,transparent,#c19957);
+}
+.kru-intro-word::after { margin-left: -.52em; transform: scaleX(-1); }
+.kru-track { width: 63%; height: 2px; background: #9ce5c82b; }
+.kru-track div {
+  height: 100%;
+  transform-origin: left;
+  background: linear-gradient(90deg,#6ad7b3,#e6c173 80%,#fff8df);
+  box-shadow: 0 0 9px #f5d48388;
+  animation: kru-load var(--intro-hold) cubic-bezier(.2,.58,.34,1) both;
+}
+#kru-intro::after {
+  background: radial-gradient(circle at 50% 45%,#fff6c7cc,#99ffd844 25%,transparent 64%);
+  animation: kru-pulse var(--intro-fade) ease-out var(--intro-hold) both;
+}
+@keyframes kru-arrive { from { opacity: .2; transform: scale(.92); } }
+@keyframes kru-turn { to { transform: rotate(360deg); } }
+@keyframes kru-emblem-hover { 0%,100% { transform: translateY(2%); } 50% { transform: translateY(-2%); } }
+@keyframes kru-sweep { from { transform: translateY(-110%); } to { transform: translateY(430%); } }
+@keyframes kru-drift { to { transform: translate3d(2%, -9%, 0); } }
+@keyframes kru-load { from { transform: scaleX(.025); } to { transform: scaleX(1); } }
+@keyframes kru-exit {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.07); visibility: hidden; }
+}
+@keyframes kru-pulse {
+  from { opacity: 0; transform: scale(.36); }
+  32% { opacity: .85; }
+  to { opacity: 0; transform: scale(1.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #kru-intro *, #kru-intro *::after, #kru-intro::after { animation: none !important; transition: none !important; }
+  #kru-intro::after { display: none; }
+  #kru-intro { transform: none !important; }
+}

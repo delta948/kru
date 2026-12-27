@@ -3,33 +3,10 @@ from django.db import models, transaction
 from django.utils import timezone
 
 
-class DocumentNode(models.Model):
+class DocumentNodeBehavior:
     class Kind(models.TextChoices):
         FOLDER = "folder", "Папка"
         DOCUMENT = "document", "Документ"
-
-    title = models.CharField("Название", max_length=255)
-    kind = models.CharField("Тип", max_length=16, choices=Kind.choices, default=Kind.FOLDER)
-    parent = models.ForeignKey(
-        "self", verbose_name="Родительская папка", related_name="children",
-        null=True, blank=True, on_delete=models.CASCADE,
-    )
-    description = models.TextField("Описание", blank=True)
-    content = models.TextField("Содержание документа", blank=True)
-    attachment = models.FileField("Прикреплённый файл", upload_to="documents/attachments/%Y/%m/", blank=True, null=True)
-    document_number = models.CharField("Номер документа", max_length=100, blank=True)
-    document_date = models.DateField("Дата документа", null=True, blank=True)
-    has_expiry = models.BooleanField("Требует указывать срок действия", default=False)
-    expiry_date = models.DateField("Действует до", null=True, blank=True)
-    is_archived = models.BooleanField("В архиве", default=False, db_index=True)
-    archived_at = models.DateTimeField("Архивирован", null=True, blank=True)
-    created_at = models.DateTimeField("Создан", auto_now_add=True)
-    updated_at = models.DateTimeField("Изменён", auto_now=True)
-
-    class Meta:
-        ordering = ["title", "id"]
-        verbose_name = "Элемент"
-        verbose_name_plural = "Элементы"
 
     def __str__(self):
         return self.title
@@ -46,11 +23,11 @@ class DocumentNode(models.Model):
                 raise ValidationError("Нельзя переместить папку внутрь своего потомка.")
 
     def _is_descendant(self, candidate_id):
-        current = DocumentNode.objects.filter(pk=candidate_id).values_list("parent_id", flat=True).first()
+        current = type(self).objects.filter(pk=candidate_id).values_list("parent_id", flat=True).first()
         while current:
             if current == self.pk:
                 return True
-            current = DocumentNode.objects.filter(pk=current).values_list("parent_id", flat=True).first()
+            current = type(self).objects.filter(pk=current).values_list("parent_id", flat=True).first()
         return False
 
     def save(self, *args, **kwargs):
@@ -98,3 +75,41 @@ class DocumentNode(models.Model):
         cls.objects.filter(pk=node.pk).update(parent=parent, updated_at=timezone.now())
         return cls.objects.get(pk=node.pk)
 
+
+class DocumentNode(DocumentNodeBehavior, models.Model):
+    title = models.CharField("Название", max_length=255)
+    kind = models.CharField("Тип", max_length=16, choices=DocumentNodeBehavior.Kind.choices, default=DocumentNodeBehavior.Kind.FOLDER)
+    parent = models.ForeignKey(
+        "self", verbose_name="Родительская папка", related_name="children",
+        null=True, blank=True, on_delete=models.CASCADE,
+    )
+    description = models.TextField("Описание", blank=True)
+    content = models.TextField("Содержание документа", blank=True)
+    attachment = models.FileField("Прикреплённый файл", upload_to="documents/attachments/%Y/%m/", blank=True, null=True)
+    document_number = models.CharField("Номер документа", max_length=100, blank=True)
+    document_date = models.DateField("Дата документа", null=True, blank=True)
+    has_expiry = models.BooleanField("Требует указывать срок действия", default=False)
+    expiry_date = models.DateField("Действует до", null=True, blank=True)
+    is_public = models.BooleanField("Показывать без входа", default=False)
+    is_attachment_public = models.BooleanField("Показывать вложение без входа", default=False)
+    is_archived = models.BooleanField("В архиве", default=False, db_index=True)
+    archived_at = models.DateTimeField("Архивирован", null=True, blank=True)
+    created_at = models.DateTimeField("Создан", auto_now_add=True)
+    updated_at = models.DateTimeField("Изменён", auto_now=True)
+
+    class Meta:
+        ordering = ["title", "id"]
+        verbose_name = "Элемент"
+        verbose_name_plural = "Элементы"
+
+
+def legacy_document_model():
+    # Render the same model without the 0009 field in an isolated registry.
+    # Self-references and cascading deletes must also use the old schema.
+    from django.db.migrations.state import ModelState, StateApps
+
+    state = ModelState.from_model(DocumentNode)
+    del state.fields["is_attachment_public"]
+    state.options["managed"] = False
+    key = (state.app_label, state.name_lower)
+    return StateApps(set(), {key: state}).get_model(*key)

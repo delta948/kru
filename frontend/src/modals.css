@@ -1,0 +1,134 @@
+dialog.modal-backdrop {
+  --mint: #85ebc7;
+  --line: #abffdb29;
+  --pad: clamp(16px, 4vw, 24px);
+  color-scheme: dark;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; padding: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  background: transparent;
+}
+dialog.modal-backdrop:not([open]) { display: none }
+dialog.modal-backdrop[open] { background: transparent; animation: none; backdrop-filter: none }
+.modal-backdrop::backdrop { background: #010d0ab8; backdrop-filter: blur(7px); animation: desk-fade .2s ease-out }
+.accounts-content { display: contents }
+dialog.modal-backdrop[open] .modal {
+  font: 500 14px/1.5 Manrope, system-ui, sans-serif;
+  color: #effbf6;
+  max-height: calc(100dvh - 32px);
+  overflow: auto; overscroll-behavior: contain;
+  scrollbar-color: #396455 transparent;
+  border: 1px solid #a0ffdd42;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 0 0,#21604b66,transparent 62%),#091d18ef;
+  backdrop-filter: blur(24px);
+  box-shadow: inset 0 1px #ffffff12, 0 28px 90px #0009;
+  animation: desk-modal .24s cubic-bezier(.2,.8,.25,1);
+}
+dialog.modal-backdrop[open][data-closing=true] .modal,
+dialog.modal-backdrop[data-closing=true]::backdrop { animation: modal-out .16s ease-in forwards; pointer-events: none }
+@keyframes modal-out { to { opacity: 0; translate: 0 6px } }
+.modal .modal-head, .modal .modal-foot { padding: 18px var(--pad); border-color: var(--line); align-items: center; gap: 10px }
+.modal .modal-head > div { min-width: 0 }
+.modal .modal-head h2, .modal.about-project h2, .modal.account-panel h2 {
+  display: flex; align-items: center; gap: 12px; margin: 0;
+  font: 700 20px/1.3 Manrope,system-ui,sans-serif; letter-spacing: -.025em; overflow-wrap: anywhere;
+}
+.modal h2 svg, .modal.account-panel header > svg {
+  flex: none; width: 38px; height: 38px; padding: 8px; color: var(--mint);
+  border-radius: 12px; background: #80e5c014; border: 1px solid var(--line);
+}
+.modal .eyebrow { display: block; color: var(--mint); margin-bottom: 7px; font-size: 10px; letter-spacing: .13em }
+.modal .form-body { padding: 20px var(--pad) 2px }
+.modal .form-field { font-size: 13px; color: #deeee8; margin-bottom: 18px; min-width: 0 }
+.modal .form-field small, .modal .restore-info small, .modal .export-context :is(small,span) { color: #aac4ba; font-size: 12px }
+.modal .form-field :is(input,select,textarea), .modal .rich-editor {
+  background: #03141099; color: #f0fff9; border: 1px solid #a5f8d532; border-radius: 10px;
+  font-family: inherit; font-size: 14px; line-height: 1.45; font-weight: 500;
+  transition: border-color .18s, box-shadow .18s, background-color .18s;
+}
+.modal .form-field :is(input,select,textarea) { padding: 11px 13px; min-width: 0; accent-color: var(--mint) }
+.modal .form-field :is(input,textarea)::placeholder { color: #86a59b }
+.modal select option { color: #edfdf6; background: #112e26 }
+.modal .form-field :is(input,select,textarea):focus, .modal .rich-editor:focus-within {
+  border-color: var(--mint); box-shadow: 0 0 0 3px #80e5c021;
+}
+.modal .expiry-toggle { display: flex; align-items: center; justify-content: space-between; cursor: pointer }
+.modal .expiry-toggle input[type=checkbox] {
+  appearance: none; margin: 0; padding: 3px; width: 42px; height: 24px; border-radius: 20px;
+  background: #37564c; cursor: pointer; flex: none;
+}
+.expiry-toggle input::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: #effff8; transition: transform .2s }
+.modal .expiry-toggle input[type=checkbox]:checked { background: var(--mint) }
+.expiry-toggle input:checked::before { transform: translateX(18px); background: #10372b }
+.modal .rich-toolbar, .modal :is(.restore-info,.export-context) { background: #80e5c00c; border-color: var(--line); color: #c5ded5; font-size: 13px }
+.modal .rich-editor-area, .modal .export-context b { color: #e7faf3; font-size: 14px }
+.modal button { transition: transform .16s, box-shadow .18s, background-color .18s, color .18s }
+.modal .icon-button, .modal .rich-toolbar button { color: #b4cfc5; background: transparent; flex: none }
+.modal .button { min-height: 42px; font-size: 13px; border-radius: 10px; padding: 10px 16px }
+.modal .button.secondary, .modal input::file-selector-button { background: #ffffff08; color: #d9eee6; border: 1px solid var(--line) }
+.modal input::file-selector-button { padding: 6px 10px; border-radius: 7px; margin-right: 10px; cursor: pointer }
+.modal :is(.icon-button,.secondary,.rich-toolbar button):is(:hover,:focus-visible) { color: var(--mint); background: #80e5c019 }
+.modal .button:is(.primary,.restore-button) { color: #06291e; background: var(--mint); border-color: transparent }
+.modal .button:is(.primary,.restore-button):enabled:hover { background: #a4f6d9; box-shadow: 0 5px 20px #80e5c026 }
+.modal button:enabled:hover { transform: translateY(-1px) }
+.modal button:enabled:active { transform: scale(.97) }
+.modal button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
+.modal button:disabled { opacity: .6 }
+.modal button:has(.spin) { cursor: wait; opacity: .85 }
+.modal .delete-copy { margin: 20px var(--pad); overflow-wrap: anywhere }
+.modal .button.destructive { background: #ffacaa; color: #401718 }
+.modal .form-field :is(input,select,textarea):user-invalid, .modal .form-field.has-error input {
+  border-color: #ff9696; background: #ff696910; box-shadow: 0 0 0 3px #ff696916;
+}
+.modal .form-field .form-error, .modal .has-error, .modal .required { color: #ffb2ae }
+.modal [role=alert] { padding: 11px 14px; background: #ff777714; border: 1px solid #ff949442; color: #ffc5c1; border-radius: 10px; overflow-wrap: anywhere }
+.modal > [role=alert] { margin: 0 var(--pad) 16px }
+@media (max-width: 500px) {
+  .modal .form-grid { grid-template-columns: 1fr; gap: 0 }
+  .modal .modal-foot { flex-wrap: wrap }
+  .modal .button { padding-inline: 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal-backdrop[open] .modal, dialog.modal-backdrop::backdrop, .modal *, .modal *::before { animation: none !important; transition: none !important; transform: none }
+}
+
+/* Keep the login card stationary through focus, submission and validation. */
+dialog.modal-backdrop.login-dialog[open] .modal,
+dialog.modal-backdrop.login-dialog[open]::backdrop {
+  animation: desk-fade .16s ease-out both;
+}
+dialog.modal-backdrop.login-dialog[open][data-closing=true] .modal,
+dialog.modal-backdrop.login-dialog[open][data-closing=true]::backdrop {
+  animation: login-fade-out .16s ease-in forwards;
+}
+@keyframes login-fade-out { to { opacity: 0 } }
+.login-dialog .modal button:enabled:is(:hover,:active) { transform: none }
+.login-dialog .login-message { display: grid; align-items: center; min-height: 52px; margin-top: 8px }
+.login-dialog .login-message p { margin: 0 }
+.login-dialog .login-message .kru-error { padding: 6px 10px; font-size: 13px }
+.login-dialog .login-message + label { margin-top: 10px }
+
+dialog.modal-backdrop:has(.document-editor) { padding: 0 }
+dialog.modal-backdrop[open] .modal.document-editor {
+  width: 100%; max-width: none; height: 100dvh; max-height: none;
+  display: flex; flex-direction: column; border: 0; border-radius: 0;
+  background-color: #091d18;
+}
+.document-editor > .form-body { flex: 1; overflow: auto; min-height: 120px }
+.document-editor .rich-editor-area { min-height: 40dvh; max-height: 65dvh; font-size: 16px }
+@media (min-width: 960px) and (min-height: 540px) {
+  .document-editor > .form-body {
+    display: grid; grid-template-columns: clamp(340px, 32vw, 460px) minmax(0, 1fr);
+    column-gap: 24px; align-content: start;
+  }
+  .document-editor .form-body > * { grid-column: 1; min-width: 0 }
+  .document-editor .form-body > .document-content-field {
+    grid-column: 2; grid-row: 1 / span 7; position: sticky; top: 0;
+    align-self: start; height: calc(100% - 18px); min-height: 260px;
+    display: flex; flex-direction: column;
+  }
+  .document-editor .rich-editor { display: flex; flex-direction: column; flex: 1; min-height: 0 }
+  .document-editor .rich-toolbar { flex: none }
+  .document-editor .rich-editor-area { flex: 1; min-height: 0; max-height: none }
+}

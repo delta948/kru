@@ -368,3 +368,37 @@ body:has(.kru-login) { min-width: 0; }
   .kru-panel label { margin-top: 10px; }
   .kru-submit { margin-top: 16px; }
 }
+
+.project-tools .admin-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid #91f5ce57;
+  background: linear-gradient(135deg,#1c4c3d,#102920);
+  color: #b0f7dc;
+  font: 600 13px/1.35 Manrope,system-ui,sans-serif;
+  transition: transform .18s, box-shadow .18s, border-color .18s;
+}
+.admin-entry svg { flex: none }
+.admin-entry:is(:hover,:focus-visible) { border-color: #80e5c0; box-shadow: 0 4px 22px #80e5c022 }
+.admin-entry:active { transform: scale(.98) }
+.modal.kru-panel { display: block; width: min(460px,100%); padding: 0; min-height: 0 }
+.modal.kru-panel form { width: 100%; padding: clamp(20px,5vw,34px); border: 0; background: transparent; box-shadow: none }
+.modal.kru-panel h2 { font-size: 26px }
+.modal.kru-panel p { margin-bottom: 18px }
+.kru-panel .login-close {
+  position: absolute; right: 16px; top: 16px; display: grid; place-items: center;
+  width: 36px; height: 36px; color: #b5d6ca; background: #ffffff08; border-radius: 10px;
+}
+.kru-panel .login-close:hover { color: #85ebc7; background: #80e5c019 }
+@media (max-width: 460px) {
+  .project-tools .admin-entry { padding: 8px; font-size: 12px; gap: 6px }
+  .modal.kru-panel h2 { padding-right: 34px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-tools .admin-entry { transition: none; transform: none }
+}

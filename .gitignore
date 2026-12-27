@@ -10,3 +10,7 @@ dist/
 backend/media/
 frontend/.npm-cache/
 
+
+backend/staticfiles/
+
+/backups/

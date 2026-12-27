@@ -1,0 +1,54 @@
+x-django: &django
+  build: ./backend
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+    DJANGO_DEBUG: "0"
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+    DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
+    KRU_HTTPS: ${KRU_HTTPS:-0}
+    KRU_DATA_DIR: /data
+    PREVIEW_HOST: preview:8001
+  volumes:
+    - data:/data
+    - static:/app/staticfiles
+
+services:
+  init:
+    <<: *django
+    command: ["sh", "-ec", "python manage.py migrate --noinput && python manage.py collectstatic --noinput"]
+  api:
+    <<: *django
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    networks: [web, documents]
+  preview:
+    build: ./backend/preview
+    restart: unless-stopped
+    networks: [documents]
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "${KRU_BIND:-127.0.0.1}:${KRU_PORT:-8080}:80"
+    volumes:
+      - static:/srv/static:ro
+    networks: [web]
+
+networks:
+  web:
+  documents:
+    internal: true
+volumes:
+  data:
+  static:

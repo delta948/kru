@@ -11,7 +11,7 @@ from . import accounts
 @never_cache
 @xframe_options_sameorigin
 def document_media(request, path):
-    if not request.user.is_authenticated:
+    if not accounts.can_manage_documents(request.user):
         return HttpResponseForbidden()
     response = serve(request, path, document_root=settings.MEDIA_ROOT)
     if response.get("Content-Type") != "application/pdf":

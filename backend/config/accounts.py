@@ -11,7 +11,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 
@@ -23,17 +23,19 @@ def account_data(user):
     return {"id": user.pk, "username": user.get_username(), "role": role, "active": user.is_active}
 
 
+def can_manage_documents(user):
+    return user.is_authenticated and user.is_active and (user.is_staff or user.is_superuser)
+
+
 class DocumentAccess(BasePermission):
+    # The unfiltered node API includes archived records and private attachments.
     def has_permission(self, request, view):
-        user = request.user
-        return user.is_authenticated and (
-            request.method in SAFE_METHODS or user.is_staff or user.is_superuser
-        )
+        return can_manage_documents(request.user)
 
 
 class SuperadminAccess(BasePermission):
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.is_superuser
+        return request.user.is_authenticated and request.user.is_active and request.user.is_superuser
 
 
 class LoginInput(serializers.Serializer):
