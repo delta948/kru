@@ -1,0 +1,137 @@
+:root {
+  --gold: #eed18e;
+  --gilt-edge: #d5b36952;
+  --gilt: linear-gradient(115deg, #f7e4ae, #dbb667 58%, #f1d696);
+  --frieze: url('/ornament.svg') repeat-x center;
+}
+
+.app-shell {
+  --mint: var(--gold);
+  --line: #c6ceac30;
+  --muted: #b3c9bf;
+  background: radial-gradient(ellipse at top, #104838, #041c17 76%);
+}
+
+.app-shell .topbar {
+  background: linear-gradient(105deg, #052a22, #10513f 54%, #052920);
+  border-color: var(--gilt-edge);
+}
+
+.app-shell .topbar::after {
+  height: 2px;
+  background: linear-gradient(90deg, #926e34, #ffe6a6, #aa8442, #ffe6a6, #926e34);
+}
+
+.app-shell .topbar .app-title h1,
+.app-shell .welcome h2,
+.kru-brand h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #fff6de;
+  letter-spacing: .015em;
+}
+
+.app-shell .app-title h1 span,
+.app-shell .title-seal,
+.app-shell .credit small,
+.kru-login .kru-hud {
+  color: var(--gold);
+}
+
+.app-shell .workspace :is(.tree-panel, .detail-panel) {
+  background: linear-gradient(145deg, #0c342b, #061f1a 68%);
+  border: 1px solid var(--gilt-edge);
+  box-shadow: inset 0 1px #fff1, 0 12px 32px #00120d55;
+}
+
+.app-shell :is(.panel-title, .detail-header) {
+  background: linear-gradient(105deg, #114937, #0b352b);
+  border-bottom: 1px solid var(--gilt-edge);
+}
+
+.app-shell .tree-row.selected {
+  background: linear-gradient(90deg, #65552b80, #214c3e);
+  box-shadow: inset 3px 0 var(--gold);
+}
+
+.app-shell .tree-row.selected .tree-main { color: #fff0c4; }
+.app-shell .search:focus-within,
+.kru-panel .kru-input:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px #e6c67920;
+}
+
+.app-shell .welcome {
+  background: radial-gradient(ellipse at 50% 40%, #165941, #05251e 78%);
+}
+
+.app-shell .welcome h2::before,
+.kru-brand h1::before {
+  content: '';
+  display: block;
+  width: min(100%, 256px);
+  height: 24px;
+  margin: 0 auto 18px;
+  background: var(--frieze);
+  mask-image: linear-gradient(90deg, transparent, black 24% 76%, transparent);
+}
+
+.app-shell .detail-body .document-page {
+  background: #fffdf6;
+  border: 1px solid #d9c99f;
+  box-shadow: 0 8px 26px #00110e44;
+}
+
+.kru-login .kru-brand {
+  background: radial-gradient(ellipse at center, #116047, #043328 60%, #041e19);
+}
+
+.kru-login .kru-panel {
+  background: radial-gradient(ellipse at top, #103d31, #051c17 72%);
+}
+
+.kru-login .kru-panel form,
+.kru-panel .kru-mark { border-color: var(--gilt-edge); }
+
+.kru-panel .kru-submit,
+.app-shell .main .button.primary {
+  background: var(--gilt);
+  color: #102d24;
+  border-color: #ffe6a7;
+  box-shadow: 0 4px 16px #0003;
+}
+
+.kru-panel .kru-submit:enabled:hover,
+.app-shell .main .button.primary:enabled:hover {
+  filter: brightness(1.07);
+  box-shadow: 0 4px 18px #d9b05e33;
+}
+
+@media (min-width: 701px) {
+  .app-shell .topbar {
+    background: linear-gradient(90deg, #052a22 24%, #094632ed 50%, #052920 76%),
+      url('/ornament.svg') center, #07372c;
+  }
+  .kru-login .kru-brand {
+    border-inline-end: 1px solid var(--gilt-edge);
+    background: linear-gradient(90deg, #052d24b8, transparent 8%),
+      url('/ornament.svg') repeat-y left center / 48px 18px,
+      radial-gradient(ellipse at center, #116047, #043328 60%, #041e19);
+  }
+}
+
+.modal.kru-panel {
+  background: radial-gradient(ellipse at top, #104837, #051c17 78%);
+  border: 1px solid var(--gilt-edge);
+}
+.modal.kru-panel .kru-mark {
+  color: var(--gold);
+  background: #143f32;
+  border: 1px solid var(--gilt-edge);
+}
+.modal.kru-panel form::after {
+  content: '';
+  display: block;
+  height: 18px;
+  background: var(--frieze);
+  mask-image: linear-gradient(90deg, transparent, black, transparent);
+}
