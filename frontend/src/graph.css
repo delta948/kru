@@ -7,9 +7,9 @@
 .kru-graph {
   position: relative; flex: 1; min-height: 0; isolation: isolate;
   background:
-    radial-gradient(circle, #95e7c63d 1px, transparent 1.4px) center / 64px 64px,
-    linear-gradient(#83dfbb0b 1px, transparent 1px) center / 32px 32px,
-    linear-gradient(90deg, #83dfbb0b 1px, transparent 1px) center / 32px 32px,
+    radial-gradient(circle, #95e7c61c 1px, transparent 1.4px) center / 64px 64px,
+    linear-gradient(#83dfbb06 1px, transparent 1px) center / 32px 32px,
+    linear-gradient(90deg, #83dfbb06 1px, transparent 1px) center / 32px 32px,
     radial-gradient(ellipse at center, #124434, #061c17 82%);
   box-shadow: inset 0 0 90px #00100d66;
 }
@@ -50,11 +50,24 @@
 .kru-graph:has(.graph-preview) .graph-controls { left: 12px; right: auto; top: 58px; }
 .kru-graph:has(.graph-preview) .graph-caption { left: 12px; transform: none; max-width: 39%; }
 .graph-caption { white-space: normal; }
+.graph-caption:empty { display: none; }
 @media (max-width: 700px) {
   .graph-preview { width: 86%; }
   .kru-graph:has(.graph-preview) .graph-controls { display: none; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .graph-preview { animation: graph-slide .25s cubic-bezier(.2,.75,.25,1); }
-  @keyframes graph-slide { from { transform: translateX(100%); opacity: .4; } }
+.kru-graph[data-motion=true] .graph-preview { animation: graph-slide .25s cubic-bezier(.2,.75,.25,1); }
+@keyframes graph-slide { from { transform: translateX(100%); opacity: .4; } }
+.kru-graph { container-type: inline-size; }
+.graph-motion {
+  position: absolute; top: 12px; right: 62px; display: flex; align-items: center;
+  gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 9px;
+  background: #07221de8; color: #c8ddd3; font-size: 12px;
+}
+.graph-motion select {
+  border: 0; background: #07221d; color: var(--gold); font: inherit;
+  padding: 2px; cursor: pointer; color-scheme: dark;
+}
+@container (max-width: 530px) {
+  .graph-motion { top: 53px; left: 12px; right: auto; }
+  .kru-graph:has(.graph-preview) .graph-motion { display: none; }
 }

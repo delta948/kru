@@ -109,14 +109,7 @@ export default function Access() {
     <Modal className="accounts-overlay">{user?.role === 'superadmin' && accountsOpen && <AccountPanel onClose={() => setAccountsOpen(false)} />}</Modal>
     <Modal className="login-dialog" onDismiss={dismissLogin}>
       {loginOpen && !user && <section className="modal kru-panel">
-      <form onSubmit={signIn} aria-labelledby="login-title" aria-busy={busy}
-        onPointerMove={event => {
-          if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-          const card = event.currentTarget
-          const bounds = card.getBoundingClientRect()
-          card.style.setProperty('--light-x', `${event.clientX - bounds.left}px`)
-          card.style.setProperty('--light-y', `${event.clientY - bounds.top}px`)
-        }}>
+      <form onSubmit={signIn} aria-labelledby="login-title" aria-busy={busy}>
         <button className="login-close" type="button" aria-label={translate("Закрыть")} disabled={busy} onClick={dismissLogin}><X /></button>
         <div className="kru-mark"><ShieldCheck size={32} strokeWidth={1.65} aria-hidden="true" /></div>
         <h2 id="login-title">{translate("Вход в систему")}</h2>

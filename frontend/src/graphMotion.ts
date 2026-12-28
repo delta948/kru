@@ -17,26 +17,26 @@ export function branch(nodes: Vertex[], focus: number) {
 function rings(ctx: CanvasRenderingContext2D, t: number, scale: number) {
   ctx.save()
   const pulse = .5 + .5 * Math.sin(t * 2.2)
-  ctx.lineWidth = 1.25 / scale
+  ctx.lineWidth = .72 / scale
   ctx.strokeStyle = mint
-  ctx.globalAlpha *= .65 + .3 * pulse
+  ctx.globalAlpha *= .45 + .22 * pulse
   for (let i = 0; i < 3; i++) {
     const a = t * .37 + i * tau / 3
-    ctx.beginPath(); ctx.arc(0, 0, 41 + pulse * 1.6, a, a + 1.42); ctx.stroke()
+    ctx.beginPath(); ctx.arc(0, 0, 23 + pulse * .9, a, a + 1.42); ctx.stroke()
   }
   ctx.strokeStyle = gold
   ctx.beginPath()
   for (let i = 0; i < 48; i++) {
     const a = i * tau / 48 - t * .19
-    const x = Math.cos(a), y = Math.sin(a), r = i % 6 ? 49 : 53
-    ctx.moveTo(x * 46, y * 46); ctx.lineTo(x * r, y * r)
+    const x = Math.cos(a), y = Math.sin(a), r = i % 6 ? 27 : 30
+    ctx.moveTo(x * 25, y * 25); ctx.lineTo(x * r, y * r)
   }
   ctx.stroke()
   ctx.restore()
 }
 
 export function graphMotion(ctx: CanvasRenderingContext2D, nodes: Vertex[], reduced: boolean) {
-  const born = performance.now()
+  let born = performance.now()
   let last = born, focus = -2, mask = new Uint8Array(nodes.length)
   const points = nodes.map((n,i) => ({
     ...n, light: 1, fade: 0, dx: 0, dy: 0, phase: i * 2.39996,
@@ -45,11 +45,43 @@ export function graphMotion(ctx: CanvasRenderingContext2D, nodes: Vertex[], redu
   }))
   points.forEach(p => { if (p.parent >= 0) p.depth = points[p.parent].depth + 1 })
   const labels = new Map<number, number[]>()
-  const occupied = new Set<number>()
+  // Mark every cell touched by the padded bounds, including adjacent rows.
+  let occupied = new Uint8Array(0)
+  let columns = 0
+  function reserve(x: number, y: number, halfWidth: number, halfHeight: number, check: boolean) {
+    const x0 = Math.max(0, Math.floor((x-halfWidth)/8))
+    const x1 = Math.min(columns-1, Math.floor((x+halfWidth)/8))
+    const y0 = Math.max(0, Math.floor((y-halfHeight)/8)) * columns
+    const y1 = Math.min(occupied.length-columns, Math.floor((y+halfHeight)/8) * columns)
+    if (x1 < x0 || y1 < y0) return false
+    if (check) {
+      for (let row=y0; row<=y1; row+=columns) {
+        for (let j=row+x0; j<=row+x1; j++) if (occupied[j]) return false
+      }
+    }
+    for (let row=y0; row<=y1; row+=columns) occupied.fill(1,row+x0,row+x1+1)
+    return true
+  }
   const pointer = { x: 0, y: 0, at: -Infinity }
-  let fontSize = 0
+
+  const visible = new Int32Array(nodes.length)
+  const pulses = new Int32Array(128)
+  // Rasterize the halo once instead of blurring the canvas on every frame.
+  function halo(color: string) {
+    const sprite = document.createElement('canvas')
+    sprite.width = sprite.height = 96
+    const c = sprite.getContext('2d')!
+    const gradient = c.createRadialGradient(48,48,0,48,48,48)
+    gradient.addColorStop(0, color + '68')
+    gradient.addColorStop(.55, color + '28')
+    gradient.addColorStop(1, color + '00')
+    c.fillStyle = gradient
+    c.fillRect(0,0,96,96)
+    return sprite
+  }
+  const halos = [halo(gold),halo(mint)]
   function paint(width: number, height: number, tx: number, ty: number, scale: number,
-    hover: number, selected: number, held: number) {
+    hover: number, selected: number, held: number, quality: number) {
     const now = performance.now(), t = reduced ? 0 : (now - born) / 1000
     const ease = reduced ? 1 : 1 - Math.exp(-Math.min(65, now - last) / 105)
     last = now
@@ -58,7 +90,7 @@ export function graphMotion(ctx: CanvasRenderingContext2D, nodes: Vertex[], redu
     const pull = reduced || held >= 0 ? 0 : Math.exp(-(now - pointer.at) / 620)
     ctx.clearRect(0,0,width,height)
     ctx.save()
-    const count = Math.min(85, Math.ceil(width * height / 10500))
+    const count = Math.min(12 + 19 * quality, Math.ceil(width * height / 15500))
     for (let i = 0; i < count; i++) {
       const z = (i % 4 + 1) / 4
       const x = (i * 191.3 + t * 7 * z + 9 * Math.sin(i + t * .3) + 12) % width
@@ -69,90 +101,141 @@ export function graphMotion(ctx: CanvasRenderingContext2D, nodes: Vertex[], redu
     }
     ctx.translate(tx,ty)
     ctx.scale(scale,scale)
+    const amp = Math.min(11, 5.6 / scale)
+    const settled = reduced || t > 1.4
     for (let i = 0; i < points.length; i++) {
       const p = points[i], n = nodes[i]
       const delay = Math.min(.44, p.depth * .087 + (i % 9) * .016)
-      const u = reduced || !i ? 1 : clamp((t - delay) / .94)
-      const travel = 1 - (1-u)**3 * Math.cos(u * 3.6)
+      const u = settled || !i ? 1 : clamp((t - delay) / .94)
+      const travel = u === 1 ? 1 : 1 - (1-u)**3 * Math.cos(u * 3.6)
       p.fade = reduced ? 1 : !i ? clamp(t * 6) : clamp(u * 4)
       p.light += ((active < 0 || mask[i] ? 1 : .16) - p.light) * ease
-      if (i && !reduced && held !== i) {
+      if (reduced) {
+        p.dx = p.dy = 0
+      } else if (i && held !== i) {
         const x = pointer.x - tx - n.x * scale, y = pointer.y - ty - n.y * scale
-        const force = pull * .3 * clamp(1 - Math.hypot(x,y) / 155) ** 2
-        const amp = Math.min(11, 5.6 / scale)
+        const d2 = x*x + y*y
+        const force = pull > .01 && d2 < 24025 ? pull * .3 * (1 - Math.sqrt(d2) / 155) ** 2 : 0
         p.dx += (amp * Math.sin(t * .89 + p.phase) + x * force / scale - p.dx) * ease
         p.dy += (amp * Math.cos(t * .73 + p.phase * 1.41) + y * force / scale - p.dy) * ease
       }
       p.x = (n.x + p.dx) * travel
       p.y = (n.y + p.dy) * travel
     }
-    const stride = Math.max(1, Math.ceil(nodes.length / 160))
+    const stride = Math.max(1, Math.ceil(nodes.length / (24 + 52 * quality)))
+    let pulseCount = 0, visibleCount = 0
+    const left = -tx/scale, right = (width-tx)/scale, top = -ty/scale, bottom = (height-ty)/scale
     for (let i = 1; i < points.length; i++) {
       const p = points[i], a = points[p.parent]
-      if (!p.fade) continue
-      const hot = !!mask[i]
+      if (!p.fade || Math.max(p.x,a.x) < left || Math.min(p.x,a.x) > right ||
+        Math.max(p.y,a.y) < top || Math.min(p.y,a.y) > bottom) continue
+      visible[visibleCount++] = i
+      if (!reduced && !(i % stride) && p.light >= .3) pulses[pulseCount++] = i
+    }
+    // Batch ordinary edges when their opacity has settled.
+    const batch = settled && active < 0 && points[0].light > .99
+    if (batch) {
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = '#508e7c'
+      ctx.lineWidth = .65 / scale
+      ctx.beginPath()
+    }
+    for (let j = 0; j < visibleCount; j++) {
+      const i = visible[j], p = points[i], a = points[p.parent]
+      if (!batch) {
+        ctx.globalAlpha = p.fade * p.light
+        ctx.strokeStyle = mask[i] ? gold : '#508e7c'
+        ctx.lineWidth = (mask[i] ? 1.15 : .65) / scale
+        ctx.beginPath()
+      }
+      ctx.moveTo(a.x,a.y); ctx.lineTo(p.x,p.y)
+      if (!batch) ctx.stroke()
+    }
+    if (batch) ctx.stroke()
+    for (let k = 0; k < pulseCount; k++) {
+      const i = pulses[k], p = points[i], a = points[p.parent], hot = !!mask[i]
       ctx.globalAlpha = p.fade * p.light
-      ctx.strokeStyle = hot ? gold : '#508e7c'
-      ctx.lineWidth = (hot ? 1.9 : 1.1) / scale
-      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(p.x,p.y); ctx.stroke()
-      if (reduced || i % stride || p.light < .3) continue
       const f = (t * (hot ? .48 : .25) + i * .618) % 1
       const dx = p.x - a.x, dy = p.y - a.y
       const x = a.x + dx * f, y = a.y + dy * f
       ctx.strokeStyle = hot ? '#ffedb8' : mint
       ctx.fillStyle = ctx.strokeStyle
       ctx.globalAlpha *= Math.min(1, f * 6, (1-f) * 6)
-      for (let j = 3; j > 0; j--) {
-        ctx.lineWidth = (4 - j) * .85 / scale
+      for (let j = quality + 1; j > 0; j--) {
+        ctx.lineWidth = (4 - j) * .48 / scale
         ctx.beginPath(); ctx.moveTo(x - dx * j * .045,y - dy * j * .045); ctx.lineTo(x,y); ctx.stroke()
       }
-      ctx.beginPath(); ctx.arc(x,y,2.1/scale,0,tau); ctx.fill()
+      ctx.beginPath(); ctx.arc(x,y,1.45/scale,0,tau); ctx.fill()
     }
     labels.clear()
-    occupied.clear()
-    const font = Math.min(16, Math.max(11,12*scale))
-    const measure = fontSize !== font
-    fontSize = font
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    for (let k = -1; k < points.length; k++) {
-      const i = k < 0 ? active : k
-      if (i < 0 || (k >= 0 && i === active)) continue
+    columns = Math.max(1, Math.ceil(width / 8))
+    const size = columns * Math.ceil(height / 8)
+    if (occupied.length !== size) occupied = new Uint8Array(size)
+    else occupied.fill(0)
+    let countVisible = 0
+    for (let i = 0; i < points.length; i++) {
       const p = points[i], x = p.x * scale + tx, y = p.y * scale + ty
-      if (measure) p.textWidth = 0
       if (!p.fade || x < -150 || y < -75 || x > width+150 || y > height+75) continue
-      const radius = !i ? 30 : p.kind === 'folder' ? 13 : 8
+      const radius = !i ? 17 : p.kind === 'folder' ? 7 : 4.5
+      const extent = (i ? radius : 30) * scale
+      if (p.kind !== 'document' || scale >= .8 || i === active) reserve(x,y,extent,extent,false)
+      visible[countVisible++] = i
       const color = p.kind === 'document' ? mint : gold
       ctx.globalAlpha = p.fade * p.light
       if (!i) rings(ctx,t,scale)
       ctx.strokeStyle = color; ctx.fillStyle = color
       if (mask[i] || !i || selected === i) {
-        ctx.lineWidth = (selected === i ? 2 : 1) / scale
-        ctx.beginPath(); ctx.arc(p.x,p.y,radius+5,0,tau); ctx.stroke()
+        ctx.lineWidth = (selected === i ? 1.2 : .7) / scale
+        ctx.beginPath(); ctx.arc(p.x,p.y,radius+3,0,tau); ctx.stroke()
       }
-      if (!i || active === i) { ctx.shadowBlur = i ? 15 : 18 + 6 * Math.sin(t*2.2); ctx.shadowColor = color }
+      if (!i || active === i) {
+        const r = radius + ((i ? 8 : 12 + 2 * Math.sin(t*2.2)) * (.6 + quality * .2)) / scale
+        ctx.drawImage(halos[p.kind === 'document' ? 1 : 0],p.x-r,p.y-r,r*2,r*2)
+      }
       ctx.beginPath(); ctx.arc(p.x,p.y,radius,0,tau); ctx.fill()
-      ctx.shadowBlur = 0
-      if (!i) {
-        ctx.fillStyle = '#093428'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('КРУ',0,0)
-        continue
-      }
-      if (i !== active && (labels.size > 175 || (scale < .45 && p.kind === 'document'))) continue
-      ctx.font = (p.kind === 'folder' ? '600 ' : '') + font + 'px sans-serif'
+    }
+    ctx.restore()
+    // Draw in CSS pixels so zoom never changes the font or invalidates measurements.
+    ctx.save()
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.font = '400 12px sans-serif'
+    const inside = scale >= .92
+    const rootY = inside ? ty : ty + 30*scale + 16
+    if (inside || reserve(tx,rootY,18,9,true)) {
+      ctx.globalAlpha = points[0].fade * points[0].light
+      ctx.fillStyle = inside ? '#093428' : gold
+      ctx.fillText(points[0].title,tx,rootY)
+    }
+    for (let k = -1; k < countVisible; k++) {
+      const i = k < 0 ? active : visible[k]
+      if (i <= 0 || (k >= 0 && i === active)) continue
+      const p = points[i], folder = p.kind === 'folder'
+      if (i !== active && (labels.size >= 80 + quality * 48 || (scale < .45 && !folder))) continue
+      const x = p.x*scale+tx, y = p.y*scale+ty
+      ctx.font = folder ? '400 13px sans-serif' : '400 12px sans-serif'
       if (!p.textWidth) p.textWidth = ctx.measureText(p.text).width + 6
-      const half = p.textWidth / 2, cy = y + radius * scale + font * 1.25
-      const row = Math.floor(cy / 20) * 10000
-      const start = Math.floor((x-half)/32), end = Math.floor((x+half)/32)
-      let blocked = false
-      for (let j=start; j<=end; j++) if (occupied.has(row+j)) blocked = true
-      if (blocked) continue
-      for (let j=start; j<=end; j++) occupied.add(row+j)
+      const half = p.textWidth / 2
+      if (x-half < 0 || x+half > width) continue
+      const gap = (folder ? 7 : 4.5) * scale + 17
+      let cy = y + gap
+      if (cy+9 > height || !reserve(x,cy,half,9,true)) {
+        cy = y - gap
+        if (cy < 9 || !reserve(x,cy,half,9,true)) continue
+      }
       const r = p.rect
-      r[0] = x-half; r[2] = x+half; r[1] = cy-font*.65; r[3] = cy+font*.65
+      r[0] = x-half; r[2] = x+half; r[1] = cy-9; r[3] = cy+9
       labels.set(i,r)
-      ctx.fillStyle = p.kind === 'folder' ? gold : '#d7eee6'
-      ctx.fillText(p.text,p.x,(cy-ty)/scale)
+      ctx.globalAlpha = p.fade * p.light
+      ctx.fillStyle = folder ? gold : '#d7eee6'
+      ctx.fillText(p.text,x,cy)
     }
     ctx.restore()
   }
-  return { points, labels, pointer, paint }
+  function setReduced(value: boolean) {
+    reduced = value
+    // A mode change must not replay the opening animation.
+    born = performance.now() - 1500
+    pointer.at = -Infinity
+  }
+  return { points, labels, pointer, paint, setReduced }
 }

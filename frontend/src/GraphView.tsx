@@ -1,62 +1,113 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Minus, Plus, Scan, X } from 'lucide-react'
 import { translate as t } from './i18n'
 import type { DocNode } from './types'
-import { layout, step } from './graphLayout'
+import { layout, simulation } from './graphLayout'
 import { graphMotion } from './graphMotion'
 import './graph.css'
 
 type Props = { tree: DocNode[]; renderPreview: (node: DocNode) => React.ReactNode }
-
+type Mode = 'auto' | 'on' | 'off'
+const modeKey = 'kru.graph.animation'
+function readMode(): Mode {
+  try {
+    const value = localStorage.getItem(modeKey)
+    if (value === 'on' || value === 'off') return value
+  } catch { /* Settings are optional in private browsing. */ }
+  return 'auto'
+}
 
 export default function GraphView({ tree, renderPreview }: Props) {
   // Polling replaces the tree even if nothing changed. Keep the current camera in that case.
-  const allowed = new Map<number, DocNode>()
-  function collect(items: DocNode[]) {
-    for (const item of items) {
-      allowed.set(item.id, item)
-      collect(item.children)
+  const { allowed, signature } = useMemo(() => {
+    const allowed = new Map<number, DocNode>()
+    function collect(items: DocNode[]) {
+      for (const item of items) {
+        allowed.set(item.id, item)
+        collect(item.children)
+      }
     }
-  }
-  collect(tree)
-  const signature = JSON.stringify([...allowed.values()].map(n => [n.id, n.parent, n.kind, n.title]))
+    collect(tree)
+    const signature = JSON.stringify([...allowed.values()].map(n => [n.id, n.parent, n.kind, n.title]))
+    return { allowed, signature }
+  }, [tree])
   const [previewId, setPreviewId] = useState<number | null>(null)
   const preview = previewId === null ? undefined : allowed.get(previewId)
   const canvas = useRef<HTMLCanvasElement>(null)
   const controls = useRef<(factor: number) => void>(() => {})
-  const [caption, setCaption] = useState('')
+  const caption = useRef<HTMLDivElement>(null)
+  const [mode, setMode] = useState<Mode>(readMode)
+  const [media] = useState(() => matchMedia('(prefers-reduced-motion: reduce)'))
+  const [systemReduced, setSystemReduced] = useState(media.matches)
+  const disableMotion = mode === 'off' || (mode === 'auto' && systemReduced)
+  const updateMotion = useRef<(value: boolean) => void>(() => {})
+  useEffect(() => {
+    const sync = () => setSystemReduced(media.matches)
+    media.addEventListener('change', sync)
+    sync()
+    return () => media.removeEventListener('change', sync)
+  }, [media])
+  useEffect(() => { updateMotion.current(disableMotion) }, [disableMotion])
   useEffect(() => {
     const el = canvas.current!
-    const ctx = el.getContext('2d')!
+    const context = el.getContext('2d', { willReadFrequently: false }) ?? el.getContext('2d')
+    if (!context) return
+    const ctx = context
     const nodes = layout(tree)
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let reduced = disableMotion
     let width = 0, height = 0, scale = 1, tx = 0, ty = 0
     let selected = -1, previous = -1, clickedAt = -Infinity
     let target: { x: number; y: number; scale: number } | null = null
     const motion = graphMotion(ctx, nodes, reduced)
     let autoFit = true, centered = false
-    const interval = nodes.length > 450 ? 32 : 15
+    const physics = simulation(nodes)
+    let quality = nodes.length > 900 ? 1 : 2
+    let samples = 0, slow = 0, fastWindows = 0
+    let disposed = false
+    let pendingHover = false
+    let deadline = 0
     let vx = 0, vy = 0, movedAt = 0
-    let hover = -1, heat = 1, frame = 0, last = 0
+    let hover = -1, last = 0
+    let frame: number | null = null
     let drag: { index: number; x: number; y: number; moved: boolean; id: number } | null = null
-    function paint() {
-      if (width && height) motion.paint(width,height,tx,ty,scale,hover,selected,drag?.index ?? -1)
-    }
     function wake() {
-      if (!frame && !document.hidden) frame = requestAnimationFrame(tick)
+      if (!disposed && frame === null && !document.hidden) frame = requestAnimationFrame(tick)
+    }
+    // Adjust detail instead of halving the frame rate. Recover more slowly than we drop.
+    function sample(cost: number, elapsed: number) {
+      if (cost > 12 || elapsed > 26) slow++
+      if (++samples < 45) return
+      fastWindows = slow <= 1 ? fastWindows + 1 : 0
+      const next = slow >= 7 ? Math.max(0, quality - 1)
+        : fastWindows >= 5 ? Math.min(2, quality + 1) : quality
+      slow = samples = 0
+      if (quality !== next) {
+        quality = next
+        fastWindows = 0
+        sizeCanvas()
+      }
     }
     function tick(time: number) {
-      if (time - last >= interval) {
-        if (heat > .01) {
-          step(nodes, drag?.index ?? -1, heat)
-          heat *= .961
-          if (autoFit && !centered && heat < .12 && !drag) {
+      if (disposed || document.hidden) { frame = null; return }
+      const period = 1000 / 60
+      if (reduced || time + .6 >= deadline) {
+        deadline = Math.max(deadline + period, time + .5 * period)
+        if (!last || time - last > 40) deadline = time + period
+        const start = performance.now()
+        const elapsed = last ? Math.min(time - last, 50) : period
+        if (pendingHover && !drag) {
+          pendingHover = false
+          highlight(hit(motion.pointer.x, motion.pointer.y))
+        }
+        if (!reduced) {
+          physics.advance(elapsed, drag?.index ?? -1)
+          if (autoFit && !centered && physics.settled && !drag) {
             centered = true
             fit()
           }
         }
         if (target) {
-          const ease = reduced ? 1 : 1 - Math.exp(-Math.min(time - last, 32) / 85)
+          const ease = reduced ? 1 : 1 - Math.exp(-elapsed / 85)
           tx += (target.x - tx) * ease
           ty += (target.y - ty) * ease
           scale += (target.scale - scale) * ease
@@ -66,9 +117,11 @@ export default function GraphView({ tree, renderPreview }: Props) {
           }
         }
         last = time
-        paint()
+        if (width && height) motion.paint(width,height,tx,ty,scale,hover,selected,drag?.index ?? -1,quality)
+        if (!reduced) sample(performance.now() - start, elapsed)
       }
-      frame = !document.hidden && (heat > .01 || target || !reduced) ? requestAnimationFrame(tick) : 0
+      frame = null
+      if (!reduced || target) wake()
     }
     function fit(index = 0, immediate = false) {
       autoFit = index === 0
@@ -85,19 +138,24 @@ export default function GraphView({ tree, renderPreview }: Props) {
       const x = width/2 - (left+right)*z/2, y = height/2 - (top+bottom)*z/2
       if (immediate) {
         tx = x; ty = y; scale = z; target = null
-        paint()
+        wake()
       } else {
         target = { x, y, scale: z }
         wake()
       }
     }
+    function sizeCanvas() {
+      const ratio = Math.min(devicePixelRatio || 1, quality === 2 ? 2 : quality === 1 ? 1.35 : 1)
+      const w = Math.round(width * ratio), h = Math.round(height * ratio)
+      if (el.width !== w) el.width = w
+      if (el.height !== h) el.height = h
+      ctx.setTransform(ratio,0,0,ratio,0,0)
+    }
     function resize() {
       const initial = !width || !height
       if (width === el.clientWidth && height === el.clientHeight) return
       width = el.clientWidth; height = el.clientHeight
-      const ratio = Math.min(devicePixelRatio, nodes.length > 450 ? 1.25 : 2)
-      el.width = width * ratio; el.height = height * ratio
-      ctx.setTransform(ratio,0,0,ratio,0,0)
+      sizeCanvas()
       fit(0, initial || reduced)
     }
     function zoom(factor: number, x = width/2, y = height/2) {
@@ -110,32 +168,34 @@ export default function GraphView({ tree, renderPreview }: Props) {
       wake()
     }
     controls.current = zoom
-    function hit(e: PointerEvent) {
-      const x = (e.offsetX - tx)/scale, y = (e.offsetY - ty)/scale
+    function hit(offsetX: number, offsetY: number) {
+      const x = (offsetX - tx)/scale, y = (offsetY - ty)/scale
       let index = -1, best = Infinity
       motion.points.forEach((n, i) => {
         if (n.fade < .55) return
-        const d = Math.hypot(n.x-x,n.y-y)
-        if (d < best && d < Math.max(i ? 17 : 32, 11/scale)) { best = d; index = i }
+        const d = (n.x-x)**2 + (n.y-y)**2
+        const radius = !i ? 18 : n.kind === 'folder' ? 8 : 5.5
+        if (d < best && d < Math.max(radius, 11/scale)**2) { best = d; index = i }
       })
       if (index < 0) for (const [i,b] of motion.labels) {
-        if (e.offsetX >= b[0] && e.offsetX <= b[2] && e.offsetY >= b[1] && e.offsetY <= b[3]) return i
+        if (offsetX >= b[0] && offsetX <= b[2] && offsetY >= b[1] && offsetY <= b[3]) return i
       }
       return index
     }
     function highlight(index: number) {
       if (index === hover) return
       hover = index
-      setCaption(nodes[index]?.title ?? '')
+      if (caption.current) caption.current.textContent = nodes[index]?.title ?? ''
       el.style.cursor = index >= 0 ? 'pointer' : 'grab'
-      paint()
+      wake()
     }
     el.onpointerdown = e => {
       if (drag || e.button !== 0) return
       target = null
       vx = vy = 0
       el.setPointerCapture(e.pointerId)
-      const index = hit(e)
+      pendingHover = false
+      const index = hit(e.offsetX,e.offsetY)
       drag = { index, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }
       highlight(index)
     }
@@ -144,7 +204,8 @@ export default function GraphView({ tree, renderPreview }: Props) {
         motion.pointer.x = e.offsetX
         motion.pointer.y = e.offsetY
         motion.pointer.at = performance.now()
-        highlight(hit(e))
+        pendingHover = true
+        wake()
         return
       }
       if (drag.id !== e.pointerId) return
@@ -158,8 +219,7 @@ export default function GraphView({ tree, renderPreview }: Props) {
         const dt = Math.max(10, e.timeStamp - movedAt)
         vx = dx * 16 / dt / scale; vy = dy * 16 / dt / scale
         movedAt = e.timeStamp
-        heat = 1
-        wake()
+        if (!reduced) physics.restart()
       } else { tx += dx; ty += dy }
       wake()
     }
@@ -172,7 +232,7 @@ export default function GraphView({ tree, renderPreview }: Props) {
         if (index > 0 && !reduced && e.timeStamp - movedAt < 80) {
           const limit = Math.min(1, 10 / (Math.hypot(vx,vy) || 1))
           nodes[index].vx = vx * limit; nodes[index].vy = vy * limit
-          heat = 1
+          physics.restart()
           wake()
         }
         return
@@ -187,36 +247,68 @@ export default function GraphView({ tree, renderPreview }: Props) {
         previous = index
         clickedAt = e.timeStamp
       }
-      paint()
+      wake()
     }
     el.onlostpointercapture = () => { drag = null }
-    el.onpointerleave = () => { motion.pointer.at = -Infinity; if (!drag) highlight(-1) }
+    el.onpointerleave = () => { pendingHover = false; motion.pointer.at = -Infinity; if (!drag) highlight(-1) }
     el.onwheel = e => {
       e.preventDefault()
       zoom(Math.exp(-Math.max(-160, Math.min(160,e.deltaY)) * .002), e.offsetX, e.offsetY)
     }
-    setCaption('')
-    for (let i = 0; i < (reduced ? 75 : 24); i++) step(nodes, -1, 1)
+    if (caption.current) caption.current.textContent = ''
+    if (reduced) physics.settle()
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(el)
+    function stop() {
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+      last = deadline = 0
+    }
     function visibility() {
-      if (document.hidden) { cancelAnimationFrame(frame); frame = 0 }
-      else wake()
+      stop()
+      if (!document.hidden) wake()
+    }
+    updateMotion.current = value => {
+      if (reduced === value) return
+      stop()
+      reduced = value
+      motion.setReduced(value)
+      physics.restart(reduced ? 0 : .35)
+      wake()
     }
     document.addEventListener('visibilitychange', visibility)
-    if (reduced) heat = 0
-    else wake()
+    window.addEventListener('pageshow', visibility)
+    el.addEventListener('contextrestored', resizeContext)
+    function resizeContext() { sizeCanvas(); visibility() }
+    wake()
     return () => {
-      cancelAnimationFrame(frame)
+      disposed = true
+      controls.current = () => {}
+      updateMotion.current = () => {}
+      stop()
+      window.removeEventListener('pageshow', visibility)
+      el.removeEventListener('contextrestored', resizeContext)
       document.removeEventListener('visibilitychange', visibility)
       observer.disconnect()
       el.onpointerdown = el.onpointermove = el.onpointerup = el.onlostpointercapture = el.onpointerleave = el.onwheel = null
     }
   }, [signature])
-  return <div className="kru-graph">
+  return <div className="kru-graph" data-motion={!disableMotion}>
     <canvas ref={canvas} aria-label={t('Граф')} />
     <div className="graph-key"><span>{t('Папка')}</span><span>{t('Документ')}</span></div>
+    <label className="graph-motion">
+      {t('Анимация графа')}
+      <select value={mode} onChange={e => {
+        const next = e.target.value as Mode
+        setMode(next)
+        try { localStorage.setItem(modeKey, next) } catch { /* Keep the session choice. */ }
+      }}>
+        <option value="auto">{t('Авто')}</option>
+        <option value="on">{t('Включена')}</option>
+        <option value="off">{t('Выключена')}</option>
+      </select>
+    </label>
     <div className="graph-controls">
       {([[1.25, Plus, 'Увеличить'], [.8, Minus, 'Уменьшить'], [0, Scan, 'Показать весь граф']] as const).map(([factor, Icon, label]) =>
         <button key={label} title={t(label)} aria-label={t(label)} onClick={() => controls.current(factor)}>
@@ -233,6 +325,6 @@ export default function GraphView({ tree, renderPreview }: Props) {
         {renderPreview(preview)}
       </div>
     </aside>}
-    {caption && <div className="graph-caption">{caption}</div>}
+    <div ref={caption} className="graph-caption" />
   </div>
 }
