@@ -1,11 +1,12 @@
 .project-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: end;
+  align-items: start;
+  gap: 6px 10px;
   padding: 14px 3% 0;
 }
-.app-shell .project-tools .account-bar { padding: 0; width: 238px; min-width: 0; }
+.app-shell .project-tools .account-bar { padding: 0; width: min(238px, 100%); min-width: 0; }
 .about-open, .about-project button {
   display: inline-flex;
   align-items: center;
@@ -61,10 +62,17 @@
 }
 @media (max-height: 530px) { .modal.about-project { width: min(780px,100%); } }
 
-.language-toggle { margin-right: auto; gap: 5px; }
+.language-toggle { grid-area: 1 / 2; gap: 5px; }
 .language-toggle span[aria-current="false"] { color: #c2cdc9; font-weight: 400; }
 .language-toggle span[aria-current="true"] { text-decoration: underline; text-underline-offset: 4px; }
-@media (max-width: 680px) {
-  .project-tools { flex-wrap: wrap; }
-  .language-toggle { margin-right: 0; }
+.project-help { display: grid; grid-row: 1 / 3; gap: 6px; }
+.project-tools > :is(.admin-entry, .account-bar) { grid-area: 2 / 2; }
+@media (max-width: 400px) {
+  .project-tools > :is(.admin-entry, .account-bar) { grid-area: 3 / 1 / 4 / 3; }
 }
+.modal.instructions { width: min(640px, 100%); max-height: 85dvh; overflow-y: auto; }
+.instructions header { margin-bottom: 16px; }
+.instructions details { border-top: 1px solid #80e5c038; }
+.instructions summary { padding: 15px 0; cursor: pointer; font-weight: 600; line-height: 1.4; }
+.instructions summary::marker { color: #efd18c; }
+.instructions details p { margin: 0 0 18px; }

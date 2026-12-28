@@ -1,9 +1,12 @@
+import { useWorkspace, WorkspaceBar } from './Workspace'
+import GraphView from './GraphView'
+import Instructions from './Instructions'
 import FolderImport from './FolderImport'
 import { translate, locale } from './i18n'
 import Modal from './Modal'
 import AboutProject from "./AboutProject"
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, BellRing, BookOpen, ChevronRight, Download, FileText, Folder, List, ListOrdered, LoaderCircle, Paperclip, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, BellRing, BookOpen, ChevronRight, FileText, Folder, List, ListOrdered, LoaderCircle, Paperclip, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { api, type AttachmentPreview } from './api'
 import type { DocNode, NodeInput, NodeKind } from './types'
 
@@ -55,18 +58,17 @@ function CatalogBook() {
   </div>
 }
 
-function App({ guest, canEdit, languageControl, accountControls }: { languageControl: React.ReactNode; guest: boolean; canEdit: boolean; accountControls: React.ReactNode }) {
+function App({ guest, canEdit, languageControl, accountControls, workspaceKey }: { workspaceKey: string; languageControl: React.ReactNode; guest: boolean; canEdit: boolean; accountControls: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [tree, setTree] = useState<DocNode[]>([])
   const [archiveTree, setArchiveTree] = useState<DocNode[]>([])
   const [catalogMode, setCatalogMode] = useState<'active' | 'archive'>('active')
-  const [selected, setSelected] = useState<number | null>(null)
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const ws = useWorkspace(workspaceKey, catalogMode)
+  const { selected, select: setSelected, expanded, setExpanded } = ws
+  const [catalogReady, setCatalogReady] = useState(false)
+  const [archiveReady, setArchiveReady] = useState(false)
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [exportOpen, setExportOpen] = useState(false)
-  const [exportDocumentId, setExportDocumentId] = useState<number | null>(null)
-  const [exporting, setExporting] = useState(false)
   const [restoreNode, setRestoreNode] = useState<DocNode | null>(null)
   const [restoreParent, setRestoreParent] = useState<number | null>(null)
   const [restoring, setRestoring] = useState(false)
@@ -78,6 +80,7 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
   const refresh = useCallback(async (selectId?: number | null) => {
     const [data, archiveData] = await Promise.all([api.tree(), api.archiveTree()])
     setTree(data); setArchiveTree(archiveData)
+    setCatalogReady(true); setArchiveReady(true)
     if (selectId !== undefined) setSelected(selectId)
     else if (selected && !flatten(catalogMode === 'archive' ? archiveData : data).some(item => item.node.id === selected)) setSelected(null)
   }, [selected, catalogMode])
@@ -90,9 +93,11 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
         const data = await (canEdit ? api.tree() : api.publicDocuments())
         if (!active) return
         setTree(data)
+        setCatalogReady(true)
         setError('')
       } catch (e) {
         if (active) {
+          setCatalogReady(false)
           setTree([])
           setError(e instanceof Error ? e.message : translate("Ошибка загрузки каталога"))
         }
@@ -105,7 +110,7 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
     }
     void loadCatalog()
     if (canEdit) api.archiveTree().then(data => {
-      if (active) setArchiveTree(data)
+      if (active) { setArchiveTree(data); setArchiveReady(true) }
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false; window.clearTimeout(timer) }
   }, [guest, canEdit])
@@ -117,9 +122,6 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
   const currentTree = catalogMode === 'archive' ? archiveTree : tree
   const currentAll = catalogMode === 'archive' ? archivedAll : all
   const active = currentAll.find(item => item.node.id === selected)?.node ?? null
-  const exportDocuments = useMemo(() => numberTree(currentTree).filter(item => item.node.kind === 'document'), [currentTree])
-  const exportSelection = exportDocuments.find(item => item.node.id === exportDocumentId) ?? null
-  const exportPath = exportSelection ? findNodePath(currentTree, exportSelection.node.id) ?? [] : []
 
   useEffect(() => { if (expiringKey) setExpiryNoticeOpen(true) }, [expiringKey])
   const query = search.trim().toLocaleLowerCase(locale())
@@ -136,16 +138,15 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
   function toggle(id: number) { setExpanded(old => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next }) }
   function startCreate(kind: NodeKind, parent: number | null = null) { setError(''); setDraft(emptyDraft(kind, parent)) }
   function startEdit(node: DocNode) { setError(''); setDraft({ id: node.id, title: node.title, kind: node.kind, parent: node.parent, description: node.description, content: node.content ?? '', document_number: node.document_number, document_date: node.document_date ?? '', is_public: node.is_public, is_attachment_public: node.is_attachment_public, existingAttachment: node.attachment, has_expiry: node.has_expiry ?? false, expiry_date: node.expiry_date ?? '', attachment: null }) }
-  function openExport() { const preferred = active?.kind === 'document' ? active.id : exportDocuments[0]?.node.id ?? null; setExportDocumentId(preferred); setError(''); setExportOpen(true) }
-  function switchCatalog(mode: 'active' | 'archive') { setCatalogMode(mode); setSelected(null); setSearch(''); setExpanded(new Set()) }
-  function openExpiringNode(id: number) { const path = findNodePath(tree, id) ?? []; setCatalogMode('active'); setSelected(id); setExpanded(new Set(path.filter(node => node.kind === 'folder').map(node => node.id))); setExpiryNoticeOpen(false) }
+  function switchCatalog(mode: 'active' | 'archive') { setCatalogMode(mode); setSearch('') }
+  function openExpiringNode(id: number) { const path = findNodePath(tree, id) ?? []; setCatalogMode('active'); ws.selectCatalog(id); setExpanded(old => new Set([...old, ...path.filter(node => node.kind === 'folder').map(node => node.id)])); setExpiryNoticeOpen(false) }
   function startRestore(node: DocNode) { setRestoreNode(node); setRestoreParent(null); setError('') }
 
   async function restoreArchived(event: React.FormEvent) {
     event.preventDefault()
     if (!restoreNode) return
     setRestoring(true); setError('')
-    try { const restored = await api.restore(restoreNode.id, restoreParent); setRestoreNode(null); await refresh(null); setCatalogMode('active'); setSelected(restored.id); if (restoreParent) setExpanded(old => new Set(old).add(restoreParent)); setNotice(translate("Элемент возвращён из архива")); window.setTimeout(() => setNotice(''), 2600) }
+    try { const restored = await api.restore(restoreNode.id, restoreParent); setRestoreNode(null); await refresh(null); setCatalogMode('active'); ws.selectCatalog(restored.id); if (restoreParent) setExpanded(old => new Set(old).add(restoreParent)); setNotice(translate("Элемент возвращён из архива")); window.setTimeout(() => setNotice(''), 2600) }
     catch (error) { setError(error instanceof Error ? error.message : translate("Не удалось вернуть элемент из архива")) }
     finally { setRestoring(false) }
   }
@@ -188,7 +189,7 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
     finally { setBusy(false) }
   }
 
-  return <div className="app-shell">
+  return <div className="app-shell kru-desk" data-focus={ws.focus}>
     <main className="main">
       <header className="topbar">
         <div className="app-title">
@@ -218,22 +219,31 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
           <span><small>{translate("Разработано")}</small><strong>{translate("Управление цифровизации ГПС КР")}</strong></span>
         </div>
       </header>
-      <div className="project-tools"><AboutProject />{languageControl}{accountControls}</div>
+      <div className="project-tools"><div className="project-help"><AboutProject /><Instructions guest={guest} canEdit={canEdit} /></div>{languageControl}{accountControls}</div>
       <div className="content">
-        {error && !draft && !exportOpen && !restoreNode && !deleting && <div className="alert"><span>{error}</span><button onClick={() => setError('')}><X size={16} /></button></div>}
+        {error && !draft && !restoreNode && !deleting && <div className="alert"><span>{error}</span><button onClick={() => setError('')}><X size={16} /></button></div>}
         {notice && <div className="toast">{notice}</div>}
         {expiryNoticeOpen && expiringItems.length > 0 && <aside className="expiry-notification" role="alert" aria-live="assertive"><div className="expiry-notification-head"><span className="expiry-bell"><BellRing size={18} /></span><div><b>{translate("Заканчивается срок действия")}</b><small>{expiringItems.length} {expiringItems.length === 1 ? translate("объект требует") : translate("объектов требуют")} {translate("внимания")}</small></div><button aria-label={translate("Закрыть уведомление")} onClick={() => setExpiryNoticeOpen(false)}><X size={16} /></button></div><div className="expiry-notification-list">{expiringItems.slice(0, 5).map(({ node }) => <button key={node.id} onClick={() => openExpiringNode(node.id)}><span>{node.kind === 'folder' ? <Folder size={14} /> : <FileText size={14} />}</span><b>{node.title}</b><time>{formatDate(node.expiry_date)}</time></button>)}{expiringItems.length > 5 && <small className="expiry-more">{translate("И ещё:")} {expiringItems.length - 5}</small>}</div></aside>}
-        <div className="workspace">
-          <section className="tree-panel" onPointerMove={lightPanel}>
-            <div className="panel-title"><div><h2>{catalogMode === 'archive' ? translate("Архив документов") : translate("Каталог руководящих указаний")}</h2><span>{currentAll.length} {translate("элементов")}</span></div><div className="panel-actions">{canEdit && <button className="export-book-button" title={translate("Скачать выбранный документ в PDF")} disabled={!exportDocuments.length} onClick={openExport}><Download size={15} />PDF</button>}{canEdit && catalogMode === 'active' && <FolderImport folders={all.filter(({ node }) => node.kind === 'folder')} destination={active?.kind === 'folder' ? active.id : active?.parent ?? null} onFinish={finishImport} />}{canEdit && catalogMode === 'active' && <button className="icon-button" title={translate("Создать раздел верхнего уровня")} onClick={() => startCreate('folder')}><Plus size={18} /></button>}</div></div>
+        <div className="workspace" ref={ws.panel} data-hidden={ws.hidden} style={{ '--side-width': ws.width + 'px' } as React.CSSProperties}>
+          {ws.mobile && !ws.hidden && <button className="ws-shade" aria-label={translate('Свернуть каталог')} onClick={ws.toggle} />}
+          <section className="tree-panel" hidden={ws.hidden} onPointerMove={lightPanel}>
+            <div className="panel-title"><div><h2>{catalogMode === 'archive' ? translate("Архив документов") : translate("Каталог руководящих указаний")}</h2><span>{currentAll.length} {translate("элементов")}</span></div><div className="panel-actions">{ws.mobile && <button className="icon-button" aria-label={translate('Свернуть каталог')} onClick={ws.toggle}><X size={16}/></button>}{canEdit && catalogMode === 'active' && <FolderImport folders={all.filter(({ node }) => node.kind === 'folder')} destination={active?.kind === 'folder' ? active.id : active?.parent ?? null} onFinish={finishImport} />}{canEdit && catalogMode === 'active' && <button className="icon-button" title={translate("Создать раздел верхнего уровня")} onClick={() => startCreate('folder')}><Plus size={18} /></button>}</div></div>
             {canEdit && <div className="catalog-tabs" data-mode={catalogMode}><button className={catalogMode === 'active' ? 'active' : ''} onClick={() => switchCatalog('active')}><Folder size={14} />{translate("Каталог")} <span>{all.length}</span></button><button className={catalogMode === 'archive' ? 'active archive' : 'archive'} onClick={() => switchCatalog('archive')}><BookOpen size={14} />{translate("Архив")} <span>{archivedAll.length}</span></button></div>}
             <label className="search"><Search size={16} /><input aria-label={translate("Поиск по каталогу")} value={search} onChange={e => setSearch(e.target.value)} placeholder={translate("Название папки, номер или дата")} />{search && <button aria-label={translate("Очистить поиск")} onClick={() => setSearch('')}><X size={14} /></button>}</label>
             <div className="search-help">{translate("Ищет по названию папки и документа, номеру и дате.")}</div>
             {isSearching && <div className="search-count">{matchingCount ? `${translate('Найдено')}: ${matchingCount}` : translate("Совпадений нет")}</div>}
-            <div className="tree-scroll" key={catalogMode}>{loading ? <CatalogSkeleton /> : <Tree nodes={visibleTree} selected={selected} expanded={expanded} searching={isSearching} archived={catalogMode === 'archive'} onToggle={toggle} onSelect={setSelected} onCreate={canEdit ? startCreate : undefined} />}</div>
+            <div className="tree-scroll" key={catalogMode}>{loading ? <CatalogSkeleton /> : <Tree nodes={visibleTree} selected={selected} expanded={expanded} searching={isSearching} archived={catalogMode === 'archive'} onToggle={toggle} onSelect={id => { if (ws.mobile && currentAll.find(item => item.node.id === id)?.node.kind === 'folder') ws.selectFolder(id); else setSelected(id) }} onCreate={canEdit ? startCreate : undefined} />}</div>
             <div className="tree-footer"><span className="legend-folder" />{translate("Раздел")}<span className="legend-doc" />{translate("Документ")}</div>
           </section>
+          {ws.separator}
           <section className="detail-panel" onPointerMove={lightPanel}>
+            <WorkspaceBar ws={ws} items={currentAll} ready={catalogMode === 'archive' ? archiveReady : catalogReady}
+              root={translate(catalogMode === 'archive' ? 'Архив' : 'Каталог')}
+              path={active ? findNodePath(currentTree, active.id) ?? [] : []} />
+            {ws.graph ? <GraphView key={catalogMode} tree={currentTree} renderPreview={node => <>
+              {node.attachment && <DocumentAttachment key={node.attachment} url={node.attachment} nodeId={node.id} guest={!canEdit} />}
+              {node.content ? <RichContent value={node.content} /> : !node.attachment && <p className="muted">{translate("Содержание документа пока не добавлено.")}</p>}
+            </>} /> : <div className="ws-reader" key={active?.id ?? catalogMode}>
             {loading ? <CatalogSkeleton /> : active ? <><div key={active.id} className={`detail-header ${isExpiringSoon(active) ? 'expiry-blink' : ''}`}><div className="detail-icon">{active.kind === 'folder' ? <Folder size={22} /> : <FileText size={22} />}</div><div className="detail-title"><span className="eyebrow">{active.is_archived ? translate("АРХИВ") : active.kind === 'folder' ? translate("ПАПКА") : translate("РУКОВОДЯЩИЙ ДОКУМЕНТ")}</span><h2>{active.title}</h2></div>{canEdit && (active.is_archived ? <div className="detail-actions"><button className="button restore-button" onClick={() => startRestore(active)}><RotateCcw size={15} />{translate("Вернуть")}</button></div> : <div className="detail-actions"><button className="button secondary" onClick={() => startEdit(active)}><Pencil size={15} />{translate("Изменить")}</button><button className="button danger-ghost" title={translate("Удалить")} onClick={() => { setError(''); setDeleting(active) }}><Trash2 size={16} /></button></div>)}</div>
               <div className="detail-body" key={`body-${active.id}`}>{isExpiringSoon(active) && <div className="expiry-warning">{translate("Срок действия заканчивается")} {formatDate(active.expiry_date)}</div>}{active.is_archived && <div className="archive-notice">{translate("Элемент автоматически перемещён в архив")}{active.archived_at ? ` ${new Date(active.archived_at).toLocaleDateString(locale())}` : ''}</div>}{active.kind === 'folder' && <div className="folder-summary"><Folder size={18} /><span>{translate("В разделе")} <b>{active.children.length}</b> {translate("элементов")}</span>{canEdit && !active.is_archived && <div className="folder-actions"><button onClick={() => startCreate('folder', active.id)}><Plus size={14} />{translate("Подраздел")}</button><button onClick={() => startCreate('document', active.id)}><Plus size={14} />{translate("Документ")}</button></div>}</div>}
                 {active.kind === 'document' ? <><div className="metadata"><div><span>{translate("Номер документа")}</span><b>{active.document_number || translate("Не указан")}</b></div><div><span>{translate("Дата документа")}</span><b>{formatDate(active.document_date) || translate("Не указана")}</b></div><div><span>{translate("Срок действия")}</span><b>{expiryText(active)}</b></div></div><article className="document-page">
@@ -245,6 +255,7 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
               </div>
               {active.kind === 'folder' && active.children.length > 0 && <div className="children-section"><div className="children-heading">{translate("Содержимое папки")} <span>{active.children.length}</span></div>{active.children.map(child => <button key={child.id} className="child-row" onClick={() => setSelected(child.id)}><span className={`child-icon ${child.kind}`}>{child.kind === 'folder' ? <Folder size={16} /> : <FileText size={16} />}</span><span className="child-name">{child.title}<small>{child.kind === 'folder' ? translate("Папка") : child.document_number || translate("Документ")}</small></span><ChevronRight size={16} /></button>)}</div>}
             </> : <div className="welcome" key={catalogMode}><CatalogBook /><h2>{guest && !all.length ? translate("Нет открытых документов") : translate("Выберите элемент каталога")}</h2><p>{guest && !all.length ? translate("Здесь появятся документы, доступные без входа.") : <>{translate("Нажмите на папку или документ слева, чтобы посмотреть сведения.")}</>}</p>{canEdit && <div className="welcome-hint"><span>+</span> {translate("Создавайте папки и документы прямо из дерева")}</div>}</div>}
+            </div>}
           </section>
         </div>
       </div>
@@ -264,7 +275,6 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
         {draft.kind === 'folder' && <label className="form-field">{translate("Описание")}<textarea rows={4} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder={translate("Краткое описание или примечание")} /></label>}</div>
       {error && <div role="alert">{error}</div>}<div className="modal-foot"><button type="button" className="button secondary" onClick={() => setDraft(null)}>{translate("Отмена")}</button><button type="submit" className="button primary" disabled={busy}>{busy && <LoaderCircle size={15} className="spin" />}{draft.id ? translate("Сохранить") : translate("Создать")}</button></div>
     </form>}</Modal>
-    <Modal onDismiss={() => !exporting && setExportOpen(false)}>{canEdit && exportOpen && <form className="modal export-modal" onSubmit={async event => { event.preventDefault(); if (!exportDocumentId) return; setExporting(true); try { await exportPdf(currentTree, exportDocumentId); setExportOpen(false) } catch (error) { setError(error instanceof Error ? error.message : translate("Не удалось создать PDF")) } finally { setExporting(false) } }}><div className="modal-head"><div><span className="eyebrow">{translate("ЭКСПОРТ В PDF")}</span><h2><Download />{translate("Выберите документ")}</h2></div><button type="button" className="icon-button" aria-label={translate("Закрыть")} disabled={exporting} onClick={() => setExportOpen(false)}><X size={18} /></button></div><div className="form-body"><label className="form-field">{translate("Документ")}<select required disabled={exporting} value={exportDocumentId ?? ''} onChange={event => setExportDocumentId(Number(event.target.value))}><option value="" disabled>{translate("Выберите документ")}</option>{exportDocuments.map(item => <option key={item.node.id} value={item.node.id}>{item.number} — {item.node.title}</option>)}</select></label>{exportSelection && <div className="export-context"><span>{translate("К чему относится")}</span><b>{exportPath.slice(0, -1).map(node => node.title).join(' → ') || translate("Корень каталога")}</b><small>{translate("Иерархический номер:")} {exportSelection.number}</small></div>}</div>{error && <div role="alert">{error}</div>}<div className="modal-foot"><button type="button" className="button secondary" disabled={exporting} onClick={() => setExportOpen(false)}>{translate("Отмена")}</button><button type="submit" className="button primary" disabled={!exportDocumentId || exporting}>{exporting ? <LoaderCircle size={15} className="spin" /> : <Download size={15} />}{exporting ? translate("Создание PDF…") : translate("Скачать PDF")}</button></div></form>}</Modal>
     <Modal onDismiss={() => !restoring && setRestoreNode(null)}>{canEdit && restoreNode && <form className="modal restore-modal" onSubmit={restoreArchived}><div className="modal-head"><div><span className="eyebrow">{translate("ВОЗВРАТ ИЗ АРХИВА")}</span><h2><RotateCcw />{translate("Вернуть «")}{restoreNode.title}»</h2></div><button type="button" className="icon-button" aria-label={translate("Закрыть")} disabled={restoring} onClick={() => setRestoreNode(null)}><X size={18} /></button></div><div className="form-body"><label className="form-field">{translate("Вернуть в")}<select disabled={restoring} value={restoreParent ?? ''} onChange={event => setRestoreParent(event.target.value ? Number(event.target.value) : null)}><option value="">{translate("Корень каталога")}</option>{all.filter(({ node }) => node.kind === 'folder').map(({ node, depth }) => <option key={node.id} value={node.id}>{'　'.repeat(depth)}{node.title}</option>)}</select><small>{translate("Выберите действующий раздел, в который нужно вернуть элемент.")}</small></label><div className="restore-info"><RotateCcw size={17} /><span>{restoreNode.kind === 'folder' ? translate("Папка будет возвращена вместе со всем архивным содержимым.") : translate("Документ будет возвращён в выбранный раздел.")}<small>{translate("Просроченный срок будет сброшен. Новый срок можно установить после восстановления.")}</small></span></div></div>{error && <div role="alert">{error}</div>}<div className="modal-foot"><button type="button" className="button secondary" disabled={restoring} onClick={() => setRestoreNode(null)}>{translate("Отмена")}</button><button type="submit" className="button restore-button" disabled={restoring}>{restoring ? <LoaderCircle size={15} className="spin" /> : <RotateCcw size={15} />}{restoring ? translate("Возвращаю…") : translate("Вернуть")}</button></div></form>}</Modal>
     <Modal onDismiss={() => !busy && setDeleting(null)}>
       {canEdit && deleting && <section className="modal">
@@ -309,15 +319,6 @@ function richTextHtml(value: string) {
   return value.split('\n').map(line => line ? `<p>${escapeHtml(line)}</p>` : '<p><br></p>').join('')
 }
 
-type NumberedNode = { node: DocNode; number: string; depth: number }
-
-function numberTree(nodes: DocNode[], prefix: number[] = []): NumberedNode[] {
-  return nodes.flatMap((node, index) => {
-    const path = [...prefix, index + 1]
-    return [{ node, number: path.join('.'), depth: path.length - 1 }, ...numberTree(node.children ?? [], path)]
-  })
-}
-
 function findNodePath(nodes: DocNode[], targetId: number, path: DocNode[] = []): DocNode[] | null {
   for (const node of nodes) {
     const nextPath = [...path, node]
@@ -327,130 +328,6 @@ function findNodePath(nodes: DocNode[], targetId: number, path: DocNode[] = []):
   }
   return null
 }
-
-function richTextToPdf(value: string): any[] {
-  const template = document.createElement('template')
-  template.innerHTML = richTextHtml(value)
-  return Array.from(template.content.children).map(element => {
-    const alignment = element instanceof HTMLElement && textAlignments.has(element.style.textAlign) ? element.style.textAlign : 'left'
-    if (element.tagName === 'UL' || element.tagName === 'OL') {
-      const items = Array.from(element.children).map(item => item.textContent?.trim() || '')
-      return { [element.tagName === 'UL' ? 'ul' : 'ol']: items, alignment, fontSize: 14, lineHeight: 1, margin: [0, 1, 0, 3] }
-    }
-    return { text: element.textContent || ' ', alignment, fontSize: 14, margin: [0, 0, 0, 3], lineHeight: 1 }
-  })
-}
-
-async function fileToBase64(url: string) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(translate("Не удалось загрузить шрифт PDF"))
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  let binary = ''
-  for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768))
-  return btoa(binary)
-}
-
-async function imageToDataUrl(url: string) {
-  const response = await fetch(new URL(url, window.location.origin).href)
-  if (!response.ok) throw new Error(translate("Не удалось загрузить изображение для PDF"))
-  const blob = await response.blob()
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error(translate("Не удалось обработать изображение для PDF")))
-    reader.readAsDataURL(blob)
-  })
-}
-
-async function exportPdf(nodes: DocNode[], documentId: number) {
-  const [{ default: pdfMake }, times, timesBold, timesItalic, timesBoldItalic] = await Promise.all([
-    import('pdfmake/build/pdfmake'),
-    fileToBase64('/fonts/times.ttf'),
-    fileToBase64('/fonts/timesbd.ttf'),
-    fileToBase64('/fonts/timesi.ttf'),
-    fileToBase64('/fonts/timesbi.ttf'),
-  ])
-  pdfMake.addVirtualFileSystem({ 'times.ttf': times, 'timesbd.ttf': timesBold, 'timesi.ttf': timesItalic, 'timesbi.ttf': timesBoldItalic })
-  pdfMake.addFonts({ TimesNewRoman: { normal: 'times.ttf', bold: 'timesbd.ttf', italics: 'timesi.ttf', bolditalics: 'timesbi.ttf' } })
-  const allItems = numberTree(nodes)
-  const selectedItem = allItems.find(item => item.node.id === documentId && item.node.kind === 'document')
-  const path = findNodePath(nodes, documentId)
-  if (!selectedItem || !path) throw new Error(translate("Выбранный документ не найден"))
-  const node = selectedItem.node
-  const parentPath = path.slice(0, -1)
-  const hierarchy = parentPath.map(item => item.title).join(' → ') || translate("Корень каталога")
-  let emblem: string | null = null
-  let attachment: string | null = null
-  try { emblem = await imageToDataUrl('/gps-emblem-transparent.png') } catch { emblem = null }
-  if (node.attachment && /\.(png|jpe?g|webp|bmp)(\?|$)/i.test(node.attachment)) {
-    try { attachment = await imageToDataUrl(node.attachment) } catch { attachment = null }
-  }
-
-  const toc = path.map((item, index) => {
-    const numbered = allItems.find(entry => entry.node.id === item.id)
-    return { columns: [{ text: numbered?.number || '', width: 42, bold: true }, { text: item.title, bold: item.kind === 'document' }], fontSize: 14, margin: [index * 12, 0, 0, 2] }
-  })
-  const contentBlocks = node.content ? richTextToPdf(node.content) : [{ text: translate("Содержание документа не добавлено."), italics: true, color: '#777777' }]
-  const definition: any = {
-    pageSize: 'A4',
-    pageMargins: [34, 28, 34, 30],
-    info: { title: node.title, subject: hierarchy, creator: translate("Книга руководящих указаний пограничного контроля") },
-    defaultStyle: { font: 'TimesNewRoman', fontSize: 14, lineHeight: 1, color: '#111111' },
-    content: [
-      ...(emblem ? [{ image: emblem, width: 85, height: 98, alignment: 'center', margin: [0, 145, 0, 28] }] : [{ text: '', margin: [0, 195, 0, 0] }]),
-      { text: translate("КНИГА РУКОВОДЯЩИХ УКАЗАНИЙ\nПОГРАНИЧНОГО КОНТРОЛЯ"), alignment: 'center', bold: true, fontSize: 14, lineHeight: 1.15, margin: [35, 0, 35, 0], pageBreak: 'after' },
-      { text: translate("ОГЛАВЛЕНИЕ"), alignment: 'center', bold: true, fontSize: 14, margin: [0, 0, 0, 5] },
-      ...toc,
-      { text: '', pageBreak: 'after' },
-      { text: `ДОКУМЕНТ ${selectedItem.number}`, bold: true, fontSize: 14, margin: [0, 0, 0, 3] },
-      { text: node.title, alignment: 'center', bold: true, fontSize: 14, margin: [0, 0, 0, 6] },
-      { text: `${translate('Относится к')}: ${hierarchy}`, fontSize: 14, margin: [0, 0, 0, 4] },
-      { table: { widths: ['*', '*', '*'], body: [[{ text: translate("Номер документа"), style: 'metaLabel' }, { text: translate("Дата документа"), style: 'metaLabel' }, { text: translate("Срок действия"), style: 'metaLabel' }], [{ text: node.document_number || translate("Не указан"), style: 'metaValue' }, { text: formatDate(node.document_date) || translate("Не указана"), style: 'metaValue' }, { text: expiryText(node) || translate("Бессрочно"), style: 'metaValue' }]] }, layout: { hLineColor: () => '#888888', vLineColor: () => '#888888', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 }, margin: [0, 0, 0, 7] },
-      { text: translate("СОДЕРЖАНИЕ ДОКУМЕНТА"), bold: true, fontSize: 14, margin: [0, 0, 0, 4] },
-      ...contentBlocks,
-      ...(attachment ? [{ text: translate("ПРИЛОЖЕНИЕ"), bold: true, fontSize: 14, margin: [0, 6, 0, 4] }, { image: attachment, fit: [500, 180], alignment: 'center' }] : []),
-    ],
-    styles: { metaLabel: { fontSize: 14, bold: true }, metaValue: { fontSize: 14 } },
-    footer: (currentPage: number, pageCount: number) => ({ text: `${currentPage} / ${pageCount}`, alignment: 'center', font: 'TimesNewRoman', fontSize: 10, margin: [0, 10, 0, 0] }),
-  }
-  const safeName = node.title.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').trim() || 'document'
-  await pdfMake.createPdf(definition).download(`${safeName}.pdf`)
-}
-
-/* Previous print-preview implementation retained only for migration reference.
-function exportBook(nodes: DocNode[], documentId: number) {
-  const allItems = numberTree(nodes)
-  const selectedItem = allItems.find(item => item.node.id === documentId && item.node.kind === 'document')
-  const selectedPath = findNodePath(nodes, documentId)
-  if (!selectedItem || !selectedPath) return
-  const includedIds = new Set(selectedPath.map(node => node.id))
-  const items = allItems.filter(item => includedIds.has(item.node.id))
-  const printWindow = window.open('', '_blank')
-  if (!printWindow) {
-    window.alert('Браузер заблокировал окно экспорта. Разрешите всплывающие окна для этого сайта.')
-    return
-  }
-  printWindow.opener = null
-  const generatedAt = new Date().toLocaleDateString(locale())
-  const logoUrl = `${window.location.origin}/gps-emblem.jpeg`
-  const toc = items.map(({ node, number, depth }) => `<div class="toc-row ${node.kind} depth-${Math.min(depth, 5)}"><span class="toc-number">${number}</span><span class="toc-title"><small>${node.kind === 'document' ? 'Документ' : 'Раздел'}</small>${escapeHtml(node.title)}</span></div>`).join('')
-  const chapters = items.map(({ node, number, depth }) => {
-    const description = node.description ? `<p class="description">${escapeHtml(node.description)}</p>` : ''
-    if (node.kind === 'folder') return `<section class="chapter-heading depth-${Math.min(depth, 5)} ${depth === 0 ? 'root-section' : ''}"><div class="chapter-label">Раздел ${number}</div><h2>${escapeHtml(node.title)}</h2><div class="chapter-rule"></div>${description}</section>`
-    const metadata = `<div class="document-metadata"><div><span>Номер документа</span><b>${escapeHtml(node.document_number || 'Не указан')}</b></div><div><span>Дата документа</span><b>${escapeHtml(formatDate(node.document_date) || 'Не указана')}</b></div><div><span>Срок действия</span><b>${escapeHtml(expiryText(node) || 'Бессрочно')}</b></div></div>`
-    const content = node.content ? `<div class="document-content">${richTextHtml(node.content)}</div>` : '<p class="empty-content">Содержание документа не добавлено.</p>'
-    const attachmentUrl = node.attachment && /\.(png|jpe?g|gif|webp|bmp)(\?|$)/i.test(node.attachment) ? new URL(node.attachment, window.location.origin).href : null
-    const attachment = attachmentUrl ? `<figure><img src="${escapeHtml(attachmentUrl)}" alt="Приложение к документу"><figcaption>Приложение</figcaption></figure>` : ''
-    return `<article class="document-sheet"><header class="document-header"><div class="document-label">Документ ${number}</div><h2>${escapeHtml(node.title)}</h2></header>${metadata}<section class="document-body"><h3>Содержание документа</h3>${content}</section>${attachment}</article>`
-  }).join('')
-
-  printWindow.document.open()
-  printWindow.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${escapeHtml(selectedItem.node.title)}</title><style>
-    @page{size:A4;margin:20mm 18mm 22mm}*{box-sizing:border-box}body{margin:0;color:#171717;background:#fff;font:12pt/1.55 Georgia,'Times New Roman',serif}.cover{height:250mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;page-break-after:always}.cover img{width:90px;height:105px;object-fit:contain;margin-bottom:30px}.cover h1{max-width:150mm;margin:0;font:700 22pt/1.45 Arial,sans-serif;text-transform:uppercase}.cover p{margin-top:38mm;font-size:11pt}.contents{page-break-after:always}.contents h1{font:700 20pt Arial,sans-serif;text-align:center;margin:0 0 15mm}.toc-row{display:flex;align-items:flex-end;gap:8px;border-bottom:1px dotted #aaa;padding:5px 0;font-size:11pt}.toc-row.document{font-weight:600}.toc-number{font-weight:700;min-width:18mm;color:#274b39}.toc-title{display:flex;flex-direction:column;line-height:1.25}.toc-title small{font:7.5pt Arial,sans-serif;text-transform:uppercase;letter-spacing:.7px;color:#788078;margin-bottom:1px}.toc-row.depth-1{padding-left:8mm}.toc-row.depth-2{padding-left:16mm}.toc-row.depth-3{padding-left:24mm}.toc-row.depth-4,.toc-row.depth-5{padding-left:32mm}.chapter-heading{break-inside:avoid;margin:0 0 10mm;padding-top:4mm}.chapter-heading.root-section:not(:first-child){break-before:page}.chapter-label,.document-label{font:700 9pt Arial,sans-serif;text-transform:uppercase;letter-spacing:1px;color:#356248}.chapter-heading h2{font:700 18pt/1.35 Arial,sans-serif;margin:3mm 0}.chapter-heading.depth-1 h2{font-size:15pt}.chapter-heading.depth-2 h2,.chapter-heading.depth-3 h2,.chapter-heading.depth-4 h2,.chapter-heading.depth-5 h2{font-size:13.5pt}.chapter-rule{height:2px;background:#356248;width:35mm;margin-bottom:4mm}.description{white-space:pre-wrap;color:#444}.document-sheet{break-before:page}.document-header{padding:0 0 7mm;border-bottom:2px solid #356248}.document-header h2{font:700 19pt/1.35 Arial,sans-serif;margin:3mm 0 0}.document-metadata{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;padding:5mm 0;border-bottom:1px solid #b9c6bd;font-family:Arial,sans-serif}.document-metadata span,.document-metadata b{display:block}.document-metadata span{font-size:8pt;text-transform:uppercase;letter-spacing:.4px;color:#707970;margin-bottom:2mm}.document-metadata b{font-size:10pt}.document-body{margin-top:8mm}.document-body>h3{font:700 12pt Arial,sans-serif;margin:0 0 5mm;color:#356248;text-transform:uppercase;letter-spacing:.5px}.document-content{text-align:justify}.document-content p{margin:0 0 3mm}.document-content ul,.document-content ol{padding-left:8mm}.document-content li{margin:1.5mm 0}.empty-content{color:#777;font-style:italic}figure{margin:8mm 0;text-align:center;break-inside:avoid}figure img{max-width:100%;max-height:190mm}figcaption{font-size:9pt;color:#666;margin-top:2mm}@media screen{body{max-width:210mm;margin:0 auto;padding:12mm;box-shadow:0 0 20px #0002}.cover{height:260mm}}@media print{body{print-color-adjust:exact}.cover{height:250mm}}
-  </style></head><body><section class="cover"><img src="${logoUrl}" alt="Эмблема"><h1>${escapeHtml(selectedItem.node.title)}</h1><p>Книга руководящих указаний пограничного контроля<br>Сформировано: ${generatedAt}</p></section><section class="contents"><h1>Оглавление</h1>${toc}</section><main>${chapters}</main><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300))<\/script></body></html>`)
-  printWindow.document.close()
-}
-*/
 
 function RichContent({ value }: { value: string }) {
   return <div className="rich-content" dangerouslySetInnerHTML={{ __html: richTextHtml(value) }} />
@@ -545,16 +422,14 @@ function DocumentAttachment({ url, nodeId, guest }: { url: string; nodeId: numbe
   let name = path.split('/').pop() || translate("Вложение")
   try { name = decodeURIComponent(name) } catch { /* Keep the original file name. */ }
   return <>
-    {guest ? <span className="attachment-link"><Paperclip size={16} />{name}</span> : <a className="attachment-link" href={url} download>
-      <Paperclip size={16} />{name}<Download size={14} />
-    </a>}
+    <span className="attachment-link"><Paperclip size={16} />{name}</span>
     {/\.(png|jpe?g|gif|webp|bmp)$/i.test(name) &&
       <div className="attachment-preview"><img src={url} alt={translate("Прикреплённое фото")} /></div>}
     {/\.pdf$/i.test(name) &&
-      <div className="attachment-preview"><iframe className="pdf-preview" src={url} title={translate("Прикреплённый PDF")} /></div>}
+      <div className="attachment-preview"><iframe className="pdf-preview" src={url + "#toolbar=0"} title={translate("Прикреплённый PDF")} /></div>}
     {!guest && !previewable.test(name) && (textFile.test(name)
       ? <TextPreview url={url} />
-      : <small>{translate('Для просмотра скачайте оригинал файла.')}</small>)}
+      : <small>{translate('Предпросмотр этого формата недоступен.')}</small>)}
     {/\.(docx|xlsx)$/i.test(name) && <OfficePreview nodeId={nodeId} guest={guest} />}
   </>
 }

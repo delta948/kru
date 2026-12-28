@@ -1,0 +1,60 @@
+.ws-strip .graph-switch {
+  display: flex; padding: 2px; margin: 0 6px; background: #051c16;
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.ws-strip .graph-switch button { padding: 5px 9px; border-radius: 6px; color: #bad0c8; font-size: 12px; }
+.ws-strip .graph-switch button[aria-pressed=true] { background: #21513f; color: var(--gold); }
+.kru-graph {
+  position: relative; flex: 1; min-height: 0; isolation: isolate;
+  background:
+    radial-gradient(circle, #95e7c63d 1px, transparent 1.4px) center / 64px 64px,
+    linear-gradient(#83dfbb0b 1px, transparent 1px) center / 32px 32px,
+    linear-gradient(90deg, #83dfbb0b 1px, transparent 1px) center / 32px 32px,
+    radial-gradient(ellipse at center, #124434, #061c17 82%);
+  box-shadow: inset 0 0 90px #00100d66;
+}
+.kru-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.kru-graph canvas:active { cursor: grabbing !important; }
+.graph-controls, .graph-key, .graph-caption {
+  position: absolute; display: flex; gap: 12px; align-items: center;
+  font-size: 12px; color: #c8ddd3; background: #07221de8;
+  border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px;
+}
+.graph-key { top: 12px; left: 12px; pointer-events: none; }
+.graph-key span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: var(--gold); border-radius: 50%; }
+.graph-key span + span::before { background: #7ae6bc; }
+.graph-controls { top: 12px; right: 12px; flex-direction: column; gap: 2px; padding: 3px; }
+.graph-controls button { display: grid; place-items: center; background: transparent; color: var(--gold); border: 0; border-radius: 6px; width: 32px; height: 32px; cursor: pointer; }
+.graph-controls button:hover { background: #225346; }
+.graph-caption { bottom: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; overflow-wrap: anywhere; pointer-events: none; }
+@media (max-width: 600px) {
+  .ws-strip .graph-switch { margin: 0 2px; }
+  .ws-strip .graph-switch button { padding-inline: 5px; font-size: 11px; }
+  .ws-tabs small { display: none; }
+}
+.graph-preview {
+  position: absolute; inset: 0 0 0 auto; z-index: 2; display: flex;
+  flex-direction: column; width: min(480px, 54%); color: #e0f1e8;
+  background: #09251efc; border-left: 1px solid var(--gilt-edge);
+  box-shadow: -14px 0 42px #00120e66;
+}
+.graph-preview header {
+  display: flex; gap: 12px; align-items: center; padding: 14px 16px;
+  border-bottom: 1px solid var(--line); background: #113b30;
+}
+.graph-preview h3 { margin: 0; flex: 1; color: var(--gold); font-size: 16px; overflow-wrap: anywhere; }
+.graph-preview button { color: var(--gold); border: 0; background: transparent; padding: 6px; cursor: pointer; }
+.graph-preview-body { padding: 16px; overflow: auto; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
+.graph-preview-body .pdf-preview { width: 100%; height: 60dvh; }
+.graph-preview-body img { max-width: 100%; }
+.kru-graph:has(.graph-preview) .graph-controls { left: 12px; right: auto; top: 58px; }
+.kru-graph:has(.graph-preview) .graph-caption { left: 12px; transform: none; max-width: 39%; }
+.graph-caption { white-space: normal; }
+@media (max-width: 700px) {
+  .graph-preview { width: 86%; }
+  .kru-graph:has(.graph-preview) .graph-controls { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .graph-preview { animation: graph-slide .25s cubic-bezier(.2,.75,.25,1); }
+  @keyframes graph-slide { from { transform: translateX(100%); opacity: .4; } }
+}

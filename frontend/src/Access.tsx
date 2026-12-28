@@ -95,7 +95,7 @@ export default function Access() {
   if (user === undefined && !error) return null
 
   return <>
-    <App languageControl={<button type="button" className="about-open language-toggle"
+    <App workspaceKey={user ? user.id + '-' + user.role : 'guest'} languageControl={<button type="button" className="about-open language-toggle"
       aria-label={language === 'ru' ? 'Кыргызча' : 'Русский'}
       onClick={() => setLanguage(switchLanguage())}>
       <span aria-current={language === 'ru'}>РУС</span> / <span aria-current={language === 'ky'}>КЫР</span>
