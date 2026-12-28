@@ -156,6 +156,27 @@ class PublicAttachmentTests(TestCase):
         self.doc.refresh_from_db()
         self.assertEqual(self.client.get(self.url(self.doc)).status_code, 404)
 
+    def test_import_preserves_private_files_of_any_format(self):
+        for name in ("notice.txt", "brief.doc", "data.xls", "deck.pptx", "raw.bin",
+                     "archive.zip", "item.gz", "page.html", "image.svg", "README"):
+            with self.subTest(name=name):
+                self.client.force_login(self.admin)
+                data = b"original\x00\xff" + name.encode()
+                result = self.client.post("/api/nodes/", {
+                    "title": name, "kind": "document", "parent": self.folder.pk,
+                    "attachment": SimpleUploadedFile(name, data),
+                })
+                self.assertEqual(result.status_code, 201, result.content)
+                node = DocumentNode.objects.get(pk=result.json()["id"])
+                response = self.client.get(node.attachment.url)
+                self.assertEqual(response["Content-Type"], "application/octet-stream")
+                self.assertTrue(response["Content-Disposition"].startswith("attachment"))
+                self.assertNotIn("Content-Encoding", response)
+                self.assertEqual(b"".join(response.streaming_content), data)
+                self.client.force_login(self.operator)
+                self.assertEqual(self.client.get(node.attachment.url).status_code, 403)
+                self.assertEqual(self.client.get(self.url(node)).status_code, 404)
+
     def test_unsupported_file_cannot_be_published(self):
         doc = self.create_document("unsafe.svg", b"<svg/>")
         self.client.force_login(self.admin)

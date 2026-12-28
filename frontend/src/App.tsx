@@ -259,7 +259,7 @@ function App({ guest, canEdit, languageControl, accountControls }: { languageCon
         </label>
         {draft.has_expiry && <label className={`form-field ${draft.expiry_date && draft.expiry_date < tomorrowIso ? 'has-error' : ''}`}>{translate("Действует до")}<input type="date" required min={tomorrowIso} value={draft.expiry_date ?? ""} onChange={e => setDraft({ ...draft, expiry_date: e.target.value })} />{draft.expiry_date && draft.expiry_date < tomorrowIso && <small className="form-error">{translate("Нельзя указывать сегодняшнюю или предыдущую дату. Выберите последующую дату.")}</small>}</label>}
         {draft.kind === 'document' && <div className="form-grid"><label className="form-field">{translate("Номер документа")}<input value={draft.document_number} onChange={e => setDraft({ ...draft, document_number: e.target.value })} placeholder={translate("Например, ПР-01")} /></label><label className="form-field">{translate("Дата документа")}<input type="date" value={draft.document_date ?? ''} onChange={e => setDraft({ ...draft, document_date: e.target.value })} /></label></div>}
-        {draft.kind === 'document' && <><div className="form-field document-content-field"><span>{translate("Содержание")}</span><RichTextEditor value={draft.content} onChange={content => setDraft({ ...draft, content })} /></div><label className="form-field attachment-field">{translate("Прикрепить файл")}<input type="file" accept="image/*,.docx,.xlsx,.pdf" onChange={e => setDraft({ ...draft, attachment: e.target.files?.[0] ?? null, is_attachment_public: false })} /><small>{draft.attachment?.name || (draft.existingAttachment ? decodeURIComponent(draft.existingAttachment.split('/').pop() || '') : translate("Фото, Word (.docx), Excel (.xlsx) или PDF"))}</small></label>{draft.is_public && <label className="form-field"><span className="expiry-toggle">{translate("Показывать вложение без входа")}<input type="checkbox" role="switch" checked={draft.is_attachment_public} disabled={!(draft.attachment || draft.existingAttachment)} onChange={e => setDraft({ ...draft, is_attachment_public: e.target.checked })} /></span><small>{translate("Включайте только для открытых образцов без персональных и служебных данных.")}</small></label>}</>}
+        {draft.kind === 'document' && <><div className="form-field document-content-field"><span>{translate("Содержание")}</span><RichTextEditor value={draft.content} onChange={content => setDraft({ ...draft, content })} /></div><label className="form-field attachment-field">{translate("Прикрепить файл")}<input type="file" onChange={e => setDraft({ ...draft, attachment: e.target.files?.[0] ?? null, is_attachment_public: false })} /><small>{draft.attachment?.name || (draft.existingAttachment ? decodeURIComponent(draft.existingAttachment.split('/').pop() || '') : translate("Файл любого формата"))}</small></label>{draft.is_public && <label className="form-field"><span className="expiry-toggle">{translate("Показывать вложение без входа")}<input type="checkbox" role="switch" checked={draft.is_attachment_public} disabled={!previewable.test(draft.attachment?.name || draft.existingAttachment || "")} onChange={e => setDraft({ ...draft, is_attachment_public: e.target.checked })} /></span><small>{translate((draft.attachment || draft.existingAttachment) && !previewable.test(draft.attachment?.name || draft.existingAttachment || "") ? "Этот формат доступен только администратору." : "Включайте только для открытых образцов без персональных и служебных данных.")}</small></label>}</>}
         <label className="form-field">{draft.id ? translate("Родительская папка") : translate("Иерархия")}<select value={draft.parent ?? ''} onChange={e => setDraft({ ...draft, parent: e.target.value ? Number(e.target.value) : null })}><option value="">{translate("Корень каталога")}</option>{all.filter(({ node }) => node.kind === 'folder' && node.id !== draft.id && !(draft.id && isInside(node, draft.id))).map(({ node, depth }) => <option key={node.id} value={node.id}>{'　'.repeat(depth)}{node.title}</option>)}</select>{draft.id && <small>{translate("Выберите раздел, в который переместить элемент")}</small>}</label>
         {draft.kind === 'folder' && <label className="form-field">{translate("Описание")}<textarea rows={4} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder={translate("Краткое описание или примечание")} /></label>}</div>
       {error && <div role="alert">{error}</div>}<div className="modal-foot"><button type="button" className="button secondary" onClick={() => setDraft(null)}>{translate("Отмена")}</button><button type="submit" className="button primary" disabled={busy}>{busy && <LoaderCircle size={15} className="spin" />}{draft.id ? translate("Сохранить") : translate("Создать")}</button></div>
@@ -500,6 +500,46 @@ function RichTextEditor({ value, onChange }: { value: string; onChange: (value: 
 
 function isInside(node: DocNode, id: number): boolean { return node.id === id || node.children.some(child => isInside(child, id)) }
 
+const previewable = /\.(pdf|docx|xlsx|png|jpe?g|gif|webp|bmp)$/i
+const textFile = /\.(txt|csv|tsv|md|log|json|xml|yaml|yml|ini|html?|css|js|ts|py|sql)$/i
+
+function TextPreview({ url }: { url: string }) {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    async function read() {
+      const response = await fetch(url, { signal: controller.signal, cache: 'no-store' })
+      if (!response.ok || !response.body) throw new Error()
+      const reader = response.body.getReader()
+      const limit = 256 * 1024
+      const bytes = new Uint8Array(limit)
+      let length = 0
+      let truncated = false
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          const chunk = value.subarray(0, limit - length)
+          bytes.set(chunk, length)
+          length += chunk.length
+          if (value.length > chunk.length) { truncated = true; break }
+        }
+      } finally { await reader.cancel() }
+      const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' :
+        bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8'
+      const data = bytes.subarray(0, length)
+      let result = new TextDecoder(encoding).decode(data, { stream: truncated })
+      if (encoding === 'utf-8' && result.includes('\uFFFD')) result = new TextDecoder('windows-1251').decode(data)
+      if (!controller.signal.aborted) setText(result + (truncated ? '\n… ' + translate('Показано начало файла.') : ''))
+    }
+    read().catch(() => {
+      if (!controller.signal.aborted) setText(translate('Не удалось показать вложение'))
+    })
+    return () => controller.abort()
+  }, [url])
+  return <pre className="office-preview" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text || translate('Загружаю предпросмотр…')}</pre>
+}
+
 function DocumentAttachment({ url, nodeId, guest }: { url: string; nodeId: number; guest: boolean }) {
   const path = url.split(/[?#]/)[0]
   let name = path.split('/').pop() || translate("Вложение")
@@ -508,10 +548,13 @@ function DocumentAttachment({ url, nodeId, guest }: { url: string; nodeId: numbe
     {guest ? <span className="attachment-link"><Paperclip size={16} />{name}</span> : <a className="attachment-link" href={url} download>
       <Paperclip size={16} />{name}<Download size={14} />
     </a>}
-    {/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name) &&
+    {/\.(png|jpe?g|gif|webp|bmp)$/i.test(name) &&
       <div className="attachment-preview"><img src={url} alt={translate("Прикреплённое фото")} /></div>}
     {/\.pdf$/i.test(name) &&
       <div className="attachment-preview"><iframe className="pdf-preview" src={url} title={translate("Прикреплённый PDF")} /></div>}
+    {!guest && !previewable.test(name) && (textFile.test(name)
+      ? <TextPreview url={url} />
+      : <small>{translate('Для просмотра скачайте оригинал файла.')}</small>)}
     {/\.(docx|xlsx)$/i.test(name) && <OfficePreview nodeId={nodeId} guest={guest} />}
   </>
 }

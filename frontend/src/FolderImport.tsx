@@ -24,7 +24,7 @@ function readFolder(files: File[]) {
       throw new Error(t('Выберите одну папку с файлами.'))
     }
     if (!file.size || dirs.some(d => d.startsWith('.')) || /^(\.|~\$)/.test(name) ||
-        !/\.(pdf|docx|xlsx|png|jpe?g|gif|webp|bmp)$/i.test(name)) {
+        /^(thumbs\.db|desktop\.ini)$/i.test(name)) {
       skipped.push(path)
       continue
     }
@@ -127,7 +127,7 @@ export default function FolderImport({ folders, destination, onFinish }: Props) 
           <span role="status">{t('Загружено файлов')} {done} / {batch.entries.length}</span>
           {(busy || done > 0) && <progress style={{ width: '100%' }} value={done} max={batch.entries.length} />}
         </>}
-        {!root && <span>{t('Нет подходящих файлов. Выберите PDF, DOCX, XLSX или изображения.')}</span>}
+        {!root && <span>{t('Нет непустых файлов для импорта.')}</span>}
         {!!batch.skipped.length && <details><summary>{t('Пропущено файлов')} ({batch.skipped.length})</summary>
           {batch.skipped.map(path => <small key={path} style={{ display: 'block' }}>{path}</small>)}
         </details>}
