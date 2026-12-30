@@ -8,6 +8,7 @@ export interface DocNode {
   description: string
   content: string
   attachment: string | null
+  attachment_name?: string
   document_number: string
   document_date: string | null
   has_expiry: boolean

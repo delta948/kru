@@ -137,7 +137,7 @@ function App({ guest, canEdit, languageControl, accountControls, workspaceKey }:
 
   function toggle(id: number) { setExpanded(old => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next }) }
   function startCreate(kind: NodeKind, parent: number | null = null) { setError(''); setDraft(emptyDraft(kind, parent)) }
-  function startEdit(node: DocNode) { setError(''); setDraft({ id: node.id, title: node.title, kind: node.kind, parent: node.parent, description: node.description, content: node.content ?? '', document_number: node.document_number, document_date: node.document_date ?? '', is_public: node.is_public, is_attachment_public: node.is_attachment_public, existingAttachment: node.attachment, has_expiry: node.has_expiry ?? false, expiry_date: node.expiry_date ?? '', attachment: null }) }
+  function startEdit(node: DocNode) { setError(''); setDraft({ id: node.id, title: node.title, kind: node.kind, parent: node.parent, description: node.description, content: node.content ?? '', document_number: node.document_number, document_date: node.document_date ?? '', is_public: node.is_public, is_attachment_public: node.is_attachment_public, existingAttachment: node.attachment_name ? encodeURIComponent(node.attachment_name) : node.attachment, has_expiry: node.has_expiry ?? false, expiry_date: node.expiry_date ?? '', attachment: null }) }
   function switchCatalog(mode: 'active' | 'archive') { setCatalogMode(mode); setSearch('') }
   function openExpiringNode(id: number) { const path = findNodePath(tree, id) ?? []; setCatalogMode('active'); ws.selectCatalog(id); setExpanded(old => new Set([...old, ...path.filter(node => node.kind === 'folder').map(node => node.id)])); setExpiryNoticeOpen(false) }
   function startRestore(node: DocNode) { setRestoreNode(node); setRestoreParent(null); setError('') }
@@ -241,14 +241,14 @@ function App({ guest, canEdit, languageControl, accountControls, workspaceKey }:
               root={translate(catalogMode === 'archive' ? 'Архив' : 'Каталог')}
               path={active ? findNodePath(currentTree, active.id) ?? [] : []} />
             {ws.graph ? <GraphView key={catalogMode} tree={currentTree} renderPreview={node => <>
-              {node.attachment && <DocumentAttachment key={node.attachment} url={node.attachment} nodeId={node.id} guest={!canEdit} />}
+              {node.attachment && <DocumentAttachment key={node.attachment} url={node.attachment} originalName={node.attachment_name} nodeId={node.id} guest={!canEdit} />}
               {node.content ? <RichContent value={node.content} /> : !node.attachment && <p className="muted">{translate("Содержание документа пока не добавлено.")}</p>}
             </>} /> : <div className="ws-reader" key={active?.id ?? catalogMode}>
             {loading ? <CatalogSkeleton /> : active ? <><div key={active.id} className={`detail-header ${isExpiringSoon(active) ? 'expiry-blink' : ''}`}><div className="detail-icon">{active.kind === 'folder' ? <Folder size={22} /> : <FileText size={22} />}</div><div className="detail-title"><span className="eyebrow">{active.is_archived ? translate("АРХИВ") : active.kind === 'folder' ? translate("ПАПКА") : translate("РУКОВОДЯЩИЙ ДОКУМЕНТ")}</span><h2>{active.title}</h2></div>{canEdit && (active.is_archived ? <div className="detail-actions"><button className="button restore-button" onClick={() => startRestore(active)}><RotateCcw size={15} />{translate("Вернуть")}</button></div> : <div className="detail-actions"><button className="button secondary" onClick={() => startEdit(active)}><Pencil size={15} />{translate("Изменить")}</button><button className="button danger-ghost" title={translate("Удалить")} onClick={() => { setError(''); setDeleting(active) }}><Trash2 size={16} /></button></div>)}</div>
               <div className="detail-body" key={`body-${active.id}`}>{isExpiringSoon(active) && <div className="expiry-warning">{translate("Срок действия заканчивается")} {formatDate(active.expiry_date)}</div>}{active.is_archived && <div className="archive-notice">{translate("Элемент автоматически перемещён в архив")}{active.archived_at ? ` ${new Date(active.archived_at).toLocaleDateString(locale())}` : ''}</div>}{active.kind === 'folder' && <div className="folder-summary"><Folder size={18} /><span>{translate("В разделе")} <b>{active.children.length}</b> {translate("элементов")}</span>{canEdit && !active.is_archived && <div className="folder-actions"><button onClick={() => startCreate('folder', active.id)}><Plus size={14} />{translate("Подраздел")}</button><button onClick={() => startCreate('document', active.id)}><Plus size={14} />{translate("Документ")}</button></div>}</div>}
                 {active.kind === 'document' ? <><div className="metadata"><div><span>{translate("Номер документа")}</span><b>{active.document_number || translate("Не указан")}</b></div><div><span>{translate("Дата документа")}</span><b>{formatDate(active.document_date) || translate("Не указана")}</b></div><div><span>{translate("Срок действия")}</span><b>{expiryText(active)}</b></div></div><article className="document-page">
                   <h3>{translate("Содержание")}</h3>
-                  {active.attachment && <DocumentAttachment key={active.attachment} url={active.attachment} nodeId={active.id} guest={!canEdit} />}
+                  {active.attachment && <DocumentAttachment key={active.attachment} url={active.attachment} originalName={active.attachment_name} nodeId={active.id} guest={!canEdit} />}
                   {active.content ? <RichContent value={active.content} /> : !active.attachment && <p className="muted">{translate("Содержание документа пока не добавлено.")}</p>}
                 </article></> : canEdit && <><div className="metadata folder-metadata"><div><span>{translate("Срок действия")}</span><b>{expiryText(active)}</b></div></div><div className="description"><span className="field-caption">{translate("ОПИСАНИЕ")}</span><p>{active.description || translate("Описание не добавлено.")}</p></div></>}
                 {canEdit && <div className="timestamps"><span>{translate("Создан")} {new Date(active.created_at).toLocaleDateString(locale())}</span><span>{translate("Обновлён")} {new Date(active.updated_at).toLocaleDateString(locale())}</span>{active.archived_at && <span>{translate("Архивирован")} {new Date(active.archived_at).toLocaleDateString(locale())}</span>}</div>}
@@ -417,12 +417,12 @@ function TextPreview({ url }: { url: string }) {
   return <pre className="office-preview" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text || translate('Загружаю предпросмотр…')}</pre>
 }
 
-function DocumentAttachment({ url, nodeId, guest }: { url: string; nodeId: number; guest: boolean }) {
+function DocumentAttachment({ url, nodeId, guest, originalName }: { url: string; originalName?: string; nodeId: number; guest: boolean }) {
   const path = url.split(/[?#]/)[0]
   let name = path.split('/').pop() || translate("Вложение")
   try { name = decodeURIComponent(name) } catch { /* Keep the original file name. */ }
   return <>
-    <span className="attachment-link"><Paperclip size={16} />{name}</span>
+    <span className="attachment-link" style={{ overflowWrap: 'anywhere' }}><Paperclip size={16} />{originalName || name}</span>
     {/\.(png|jpe?g|gif|webp|bmp)$/i.test(name) &&
       <div className="attachment-preview"><img src={url} alt={translate("Прикреплённое фото")} /></div>}
     {/\.pdf$/i.test(name) &&

@@ -42,15 +42,20 @@ export default function FolderImport({ folders, destination, onFinish }: Props) 
   const [done, setDone] = useState(0)
   const created = useRef(new Map<string, number>())
   const root = batch?.entries[0]?.dirs[0]
-  const duplicate = !created.current.size && folders.some(({ node }) => node.parent === parent && node.title === root)
 
   function choose(files: File[]) {
     if (!files.length) return
     created.current.clear()
-    setParent(destination)
     setDone(0)
     setError('')
-    try { setBatch(readFolder(files)) }
+    try {
+      const next = readFolder(files)
+      const selected = folders.find(({ node }) => node.id === destination)?.node
+      // After a successful import the imported root becomes the selection.
+      const sameRoot = selected && selected.title.normalize('NFC') === next.entries[0]?.dirs[0].trim().normalize('NFC')
+      setParent(sameRoot ? selected.parent : destination)
+      setBatch(next)
+    }
     catch (e) {
       setBatch({ entries: [], skipped: [] })
       setError(String(e))
@@ -64,7 +69,7 @@ export default function FolderImport({ folders, destination, onFinish }: Props) 
   }
 
   async function upload() {
-    if (!batch || !root || busy || duplicate) return
+    if (!batch || !root || busy) return
     setBusy(true)
     setError('')
     let current = ''
@@ -83,7 +88,7 @@ export default function FolderImport({ folders, destination, onFinish }: Props) 
             data.set('title', title)
             if (target !== null) data.set('parent', String(target))
             data.set('is_public', 'false')
-            id = (await api.create(data)).id
+            id = (await api.importNode(data)).id
             created.current.set(path, id)
           }
           target = id
@@ -92,10 +97,10 @@ export default function FolderImport({ folders, destination, onFinish }: Props) 
         data.set('kind', 'document')
         data.set('parent', String(target))
         data.set('title', file.name)
-        data.set('attachment', file, file.name)
+        data.set('attachment', file, file.name.normalize('NFC'))
         data.set('is_public', 'false')
         data.set('is_attachment_public', 'false')
-        await api.create(data)
+        await api.importNode(data)
         setDone(i + 1)
       }
       await finish(true)
@@ -131,12 +136,11 @@ export default function FolderImport({ folders, destination, onFinish }: Props) 
         {!!batch.skipped.length && <details><summary>{t('Пропущено файлов')} ({batch.skipped.length})</summary>
           {batch.skipped.map(path => <small key={path} style={{ display: 'block' }}>{path}</small>)}
         </details>}
-        {duplicate && <span role="alert">{t('Здесь уже есть такая папка. Выберите другой раздел или переименуйте исходную папку.')}</span>}
         {error && <div role="alert">{error} {created.current.size > 0 && t('При закрытии загруженные материалы сохранятся.')}</div>}
       </div>
       <div className="modal-foot">
         <button type="button" className="button secondary" disabled={busy} onClick={dismiss}>{t('Закрыть')}</button>
-        <button type="submit" className="button primary" disabled={!root || busy || duplicate}>{t(error ? 'Повторить' : 'Импортировать')}</button>
+        <button type="submit" className="button primary" disabled={!root || busy}>{t(error ? 'Повторить' : 'Импортировать')}</button>
       </div>
     </form>}</Modal>
   </>

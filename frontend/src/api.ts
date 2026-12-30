@@ -49,7 +49,7 @@ export const auth = {
     }),
 }
 
-type PublicDocument = Pick<DocNode, 'id' | 'title' | 'content' | 'document_number' | 'document_date' | 'has_expiry' | 'expiry_date'> & { attachment?: string | null }
+type PublicDocument = Pick<DocNode, 'id' | 'title' | 'content' | 'document_number' | 'document_date' | 'has_expiry' | 'expiry_date'> & { attachment?: string | null; attachment_name?: string }
 
 type PublicNode = { parent_id: number | null } & (
   | (PublicDocument & { type: 'document'; children: [] })
@@ -74,7 +74,7 @@ function guestNode(node: PublicNode, parent: number | null): DocNode {
     }
   }
   return {
-    ...common, kind: node.type, children: [], attachment: node.attachment ?? null,
+    ...common, kind: node.type, children: [], attachment: node.attachment ?? null, attachment_name: node.attachment_name,
     content: node.content, document_number: node.document_number, document_date: node.document_date,
     has_expiry: node.has_expiry, expiry_date: node.expiry_date, is_attachment_public: Boolean(node.attachment),
   }
@@ -87,6 +87,7 @@ export const api = {
   },
   tree: () => request<DocNode[]>('/nodes/tree/'),
   archiveTree: () => request<DocNode[]>('/nodes/archive-tree/'),
+  importNode: (body: FormData) => request<DocNode>('/nodes/?folder_import=1', { method: 'POST', body }),
   create: (input: NodeInput | FormData) => request<DocNode>('/nodes/', { method: 'POST', body: input instanceof FormData ? input : JSON.stringify(input) }),
   update: (id: number, input: NodeInput | FormData) => request<DocNode>(`/nodes/${id}/`, { method: 'PATCH', body: input instanceof FormData ? input : JSON.stringify(input) }),
   remove: (id: number) => request<void>(`/nodes/${id}/`, { method: 'DELETE' }),

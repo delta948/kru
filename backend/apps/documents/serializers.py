@@ -1,3 +1,6 @@
+from unicodedata import normalize
+
+from django.db import transaction
 from rest_framework import serializers
 from django.utils import timezone
 from .models import DocumentNode, legacy_document_model
@@ -18,7 +21,24 @@ class DocumentNodeSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         if instance.attachment:
             data["attachment"] = instance.attachment.url
+            if getattr(instance, "attachment_name", ""):
+                data["attachment_name"] = instance.attachment_name
         return data
+
+    @transaction.atomic
+    def create(self, validated_data):
+        request = self.context.get("request")
+        if request and request.query_params.get("folder_import") == "1":
+            title = normalize("NFC", validated_data["title"])
+            validated_data["title"] = title
+            siblings = self.Meta.model.objects.filter(
+                parent=validated_data.get("parent"), kind=validated_data.get("kind", DocumentNode.Kind.FOLDER),
+                is_archived=False, title=title,
+            )
+            existing = siblings.first()
+            if existing:
+                return existing
+        return super().create(validated_data)
 
     def get_children(self, obj):
         if self.context.get("tree", False):

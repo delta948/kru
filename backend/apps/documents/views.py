@@ -49,11 +49,13 @@ def public_documents(request):
     attachments_enabled = supports_public_attachments()
     selected = (*fields, "parent", "kind")
     if attachments_enabled:
-        selected += ("attachment", "is_attachment_public")
+        selected += ("attachment", "is_attachment_public", "attachment_name")
     for node in public_document_queryset(folders).only(*selected):
         data = {field: getattr(node, field) for field in fields}
         if (attachments_enabled and node.is_attachment_public
                 and node.attachment and public_attachment_type(node.attachment)):
+            if node.attachment_name:
+                data["attachment_name"] = node.attachment_name
             data["attachment"] = reverse("public-document-attachment", kwargs={
                 "pk": node.pk, "filename": PurePosixPath(node.attachment.name).name,
             })
@@ -100,7 +102,7 @@ def public_document_attachment(request, pk, filename):
         raise Http404
     content_type = public_attachment_type(node.attachment)
     response = FileResponse(
-        stream, content_type=content_type, filename=filename,
+        stream, content_type=content_type, filename=node.attachment_name or filename,
         as_attachment=filename.lower().endswith((".docx", ".xlsx")),
     )
     response["X-Content-Type-Options"] = "nosniff"

@@ -1,6 +1,23 @@
+from pathlib import PurePosixPath, PureWindowsPath
+from uuid import uuid4
+
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
+
+
+def attachment_path(instance, filename):
+    # Keep the physical path short even on filesystems with byte-based limits.
+    prefix = f"documents/attachments/{timezone.now():%Y/%m}/"
+    if (len(filename.encode("utf-8")) <= 80 and filename.isascii()
+            and not PureWindowsPath(filename).is_reserved()
+            and all(c.isalnum() or c in "._-" for c in filename)
+            and not filename.endswith(".")):
+        return prefix + filename
+    suffix = PurePosixPath(filename).suffix
+    if len(suffix) > 16 or not suffix[1:].isascii() or not suffix[1:].isalnum():
+        suffix = ""
+    return prefix + uuid4().hex + suffix
 
 
 class DocumentNodeBehavior:
@@ -12,6 +29,9 @@ class DocumentNodeBehavior:
         return self.title
 
     def clean(self):
+        limit = self._meta.get_field("attachment").max_length
+        if self.attachment and len(self.attachment.name) > limit:
+            raise ValidationError({"attachment": f"Максимальная длина пути — {limit} символов."})
         if self.kind == self.Kind.DOCUMENT and self.pk and self.children.exists():
             raise ValidationError("Документ не может содержать вложенные элементы.")
         if self.parent_id:
@@ -31,6 +51,12 @@ class DocumentNodeBehavior:
         return False
 
     def save(self, *args, **kwargs):
+        if self.attachment and not self.attachment._committed:
+            self.attachment_name = PurePosixPath(self.attachment.name).name
+        elif not self.attachment:
+            self.attachment_name = ""
+        if kwargs.get("update_fields") and "attachment" in kwargs["update_fields"]:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "attachment_name"}
         self.full_clean()
         return super().save(*args, **kwargs)
 
@@ -85,7 +111,8 @@ class DocumentNode(DocumentNodeBehavior, models.Model):
     )
     description = models.TextField("Описание", blank=True)
     content = models.TextField("Содержание документа", blank=True)
-    attachment = models.FileField("Прикреплённый файл", upload_to="documents/attachments/%Y/%m/", blank=True, null=True)
+    attachment = models.FileField("Прикреплённый файл", upload_to=attachment_path, max_length=2048, blank=True, null=True)
+    attachment_name = models.CharField("Исходное имя файла", max_length=2048, blank=True, editable=False)
     document_number = models.CharField("Номер документа", max_length=100, blank=True)
     document_date = models.DateField("Дата документа", null=True, blank=True)
     has_expiry = models.BooleanField("Требует указывать срок действия", default=False)
@@ -110,6 +137,7 @@ def legacy_document_model():
 
     state = ModelState.from_model(DocumentNode)
     del state.fields["is_attachment_public"]
+    del state.fields["attachment_name"]
     state.options["managed"] = False
     key = (state.app_label, state.name_lower)
     return StateApps(set(), {key: state}).get_model(*key)
