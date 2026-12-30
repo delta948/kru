@@ -2,12 +2,11 @@ import { translate } from './i18n'
 import Modal from "./Modal"
 import { useState } from 'react'
 import { Code2, Crown, Info, X } from 'lucide-react'
-import portraits from './project-team.png'
 import './about.css'
 
 const team = [
-  { name: 'Молдаалиев Аскат Камчибекович', get role() { return translate("Основатель проекта") }, left: 801, Icon: Crown },
-  { name: 'Назирбаев Урмат Бакытбекович', get role() { return translate("Разработчик") }, left: 77, Icon: Code2 },
+  { get role() { return translate("Основатель проекта") }, Icon: Crown },
+  { get role() { return translate("Разработчик") }, Icon: Code2 },
 ]
 
 export default function AboutProject() {
@@ -22,16 +21,13 @@ export default function AboutProject() {
           <h2 id="about-title"><Info />{translate("О проекте")}</h2>
           <button type="button" aria-label={translate("Закрыть")} onClick={() => setOpen(false)}><X size={21} /></button>
         </header>
-        <p>{translate("«Книга руководящих указаний пограничного контроля» — электронная система для поиска, просмотра и хранения руководящих документов.")}</p>
+        <p>{translate("Электронная система поиска, просмотра и хранения документов.")}</p>
         <div className="about-team">
-          {team.map(({ name, role, left, Icon }) => (
-            <article key={name}>
-              <svg viewBox={`${left} 39 670 645`} role="img" aria-label={name}>
-                <image href={portraits} width="1536" height="1024" />
-              </svg>
+          {team.map(({ role, Icon }) => (
+            <article key={role}>
+              <Icon size={48} aria-hidden="true" />
               <div>
-                <span><Icon size={17} aria-hidden="true" />{role}</span>
-                <h3>{name}</h3>
+                <h3>{role}</h3>
               </div>
             </article>
           ))}

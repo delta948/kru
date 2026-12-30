@@ -90,3 +90,9 @@ Thumbs.db
 *.tsbuildinfo
 .pytest_cache/
 .coverage
+
+# Private branding and portraits
+/frontend/public/*.jpeg
+/frontend/public/*.jpg
+/frontend/public/*.png
+/frontend/src/*.png

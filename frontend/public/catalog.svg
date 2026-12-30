@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="46" fill="#123c2b" stroke="#efd18c" stroke-width="3"/>
+  <path d="M50 34Q36 25 19 29V69Q35 65 50 74Q65 65 81 69V29Q64 25 50 34V74" fill="none" stroke="#efd18c" stroke-width="4" stroke-linejoin="round"/>
+</svg>

@@ -199,24 +199,24 @@ function App({ guest, canEdit, languageControl, accountControls, workspaceKey }:
               <circle cx="32" cy="32" r="27" strokeDasharray="1 6.069" strokeWidth="2" opacity=".7" />
               <circle cx="62" cy="32" r="1.5" fill="currentColor" />
             </svg>
-            <img src="/gps-emblem-transparent.png" alt={translate("Эмблема ГПС КР")} />
+            <img src="/catalog.svg" alt={translate("Знак приложения")} />
           </div>
-          <h1>{translate("Книга руководящих указаний")} <span>{translate("Пограничного контроля")}</span></h1>
+          <h1>{translate("Книга руководящих указаний")} <span>{translate("Электронный каталог")}</span></h1>
         </div>
         <div className="credit">
           <span className="credit-seal">
-            <svg viewBox="134 22 950 1132" role="img" aria-label={translate("Эмблема Управления цифровизации ГПС КР")}>
+            <svg viewBox="134 22 950 1132" role="img" aria-label={translate("Знак проекта")}>
               <defs>
-                <clipPath id="directorate-shield">
+                <clipPath id="catalog-shield">
                   <path d="M248 89 Q605 -37 963 89 Q991 202 1080 248
                     C1072 460 1051 695 996 832 Q917 1039 611 1150
                     Q289 1030 221 831 C164 665 147 452 138 247 Q225 199 248 89Z" />
                 </clipPath>
               </defs>
-              <image href="/digital-directorate.jpeg" width="1254" height="1254" clipPath="url(#directorate-shield)" />
+              <image href="/catalog.svg" width="1254" height="1254" clipPath="url(#catalog-shield)" />
             </svg>
           </span>
-          <span><small>{translate("Разработано")}</small><strong>{translate("Управление цифровизации ГПС КР")}</strong></span>
+          <span><small>{translate("Разработано")}</small><strong>{translate("Команда проекта")}</strong></span>
         </div>
       </header>
       <div className="project-tools"><div className="project-help"><AboutProject /><Instructions guest={guest} canEdit={canEdit} /></div>{languageControl}{accountControls}</div>
